@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Integration\Model;
 
+use Magento\Email\Model\Template;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Theme\Model\Theme\Registration;
+use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -93,12 +96,125 @@ class MailerTest extends TestCase
         $mailer->getHtml();
     }
 
-    private function createMailer(string $sender): Mailer
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testHtmlContainsOrderAndSubject()
+    {
+        $mailer = $this->createMailer('');
+
+        $this->assertStringContainsString('100000001', $mailer->getHtml());
+        $this->assertStringContainsString('order confirmation', $mailer->getSubject());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     * @magentoConfigFixture current_store trans_email/ident_sales/email sales@example.com
+     */
+    public function testSendUsesSenderAndRecipient()
+    {
+        $transportBuilder = Bootstrap::getObjectManager()->create(RecordingTransportBuilder::class);
+        $mailer = $this->createMailer('sales@example.com', $transportBuilder);
+
+        $this->assertTrue($mailer->send());
+        $this->assertSame([], $mailer->getErrors());
+
+        $message = $transportBuilder->sentMessage;
+        $this->assertNotNull($message);
+        $this->assertSame('sales@example.com', $message->getFrom()[0]->getEmail());
+        $this->assertSame('recipient@example.com', $message->getTo()[0]->getEmail());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     * @magentoConfigFixture current_store trans_email/ident_general/email general@example.com
+     */
+    public function testEmptySenderFallsBackToGeneralIdentity()
+    {
+        $transportBuilder = Bootstrap::getObjectManager()->create(RecordingTransportBuilder::class);
+        $mailer = $this->createMailer('', $transportBuilder);
+
+        $this->assertTrue($mailer->send());
+        $this->assertSame('general@example.com', $transportBuilder->sentMessage->getFrom()[0]->getEmail());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testInvalidRecipientIsRejected()
+    {
+        $mailer = $this->createMailer('');
+        $mailer->setData('email', 'not-an-email-address');
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('Invalid email address "not-an-email-address"');
+        $mailer->getHtml();
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testDatabaseTemplateIsRenderedWithVariablesOfOriginalTemplate()
+    {
+        $template = Bootstrap::getObjectManager()->create(Template::class);
+        $template->setData([
+            'template_code' => 'EmailTester2 custom order template',
+            'template_text' => '<p>Custom order {{var order.increment_id}}</p>',
+            'template_subject' => 'Custom subject',
+            'template_type' => Template::TYPE_HTML,
+            'orig_template_code' => 'sales_email_order_template',
+        ]);
+        $template->save();
+
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', (string)$template->getId());
+
+        $this->assertStringContainsString('<p>Custom order 100000001</p>', $mailer->getHtml());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     * @magentoComponentsDir Magento/Email/Model/_files/design
+     * @magentoAppIsolation enabled
+     */
+    public function testThemeSpecificTemplateUsesThatTheme()
+    {
+        Bootstrap::getObjectManager()->get(Registration::class)->register();
+        $themeText = 'customer_create_account_email_template template from Vendor/custom_theme';
+
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', 'customer_create_account_email_template');
+        $this->assertStringNotContainsString($themeText, $mailer->getHtml());
+
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', 'customer_create_account_email_template/Vendor_EmailTest/custom_theme');
+        $this->assertStringContainsString($themeText, $mailer->getHtml());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testPaymentFailedTemplateRendersWithoutCustomer()
+    {
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', 'checkout_payment_failed_template');
+
+        $this->assertNotEmpty($mailer->getHtml());
+    }
+
+    private function createMailer(string $sender, ?RecordingTransportBuilder $transportBuilder = null): Mailer
     {
         $objectManager = Bootstrap::getObjectManager();
         $order = $objectManager->get(OrderInterfaceFactory::class)->create()->loadByIncrementId('100000001');
 
-        $mailer = $objectManager->create(Mailer::class);
+        $arguments = $transportBuilder ? ['transportBuilder' => $transportBuilder] : [];
+        $mailer = $objectManager->create(Mailer::class, $arguments);
         $mailer->setData([
             'template' => 'sales_email_order_template',
             'store_id' => 1,
