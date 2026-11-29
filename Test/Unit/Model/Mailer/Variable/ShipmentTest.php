@@ -59,4 +59,63 @@ class ShipmentTest extends TestCase
         $this->assertSame($existingShipment, $variables['shipment']);
         $this->assertSame(42, $variables['shipment_id']);
     }
+
+    public function testGetVariablesCreatesDummyShipmentWithoutShipments()
+    {
+        $searchResult = $this->createStub(ShipmentSearchResultInterface::class);
+        $searchResult->method('getItems')->willReturn([]);
+
+        $this->assertDummyShipmentIsCreated(function (ShipmentRepositoryInterface $shipmentRepository) use ($searchResult) {
+            $shipmentRepository->method('getList')->willReturn($searchResult);
+        });
+    }
+
+    public function testGetVariablesCreatesDummyShipmentWhenRepositoryFails()
+    {
+        $this->assertDummyShipmentIsCreated(function (ShipmentRepositoryInterface $shipmentRepository) {
+            $shipmentRepository->method('getList')->willThrowException(new \RuntimeException('Database error'));
+        });
+    }
+
+    private function assertDummyShipmentIsCreated(callable $configureRepository): void
+    {
+        $orderItem = $this->createStub(\Magento\Sales\Model\Order\Item::class);
+        $orderItem->method('getData')->willReturn(['sku' => 'simple']);
+        $orderItem->method('getId')->willReturn(5);
+        $orderItem->method('getQtyOrdered')->willReturn(2.0);
+
+        $order = $this->createStub(\Magento\Sales\Model\Order::class);
+        $order->method('getEntityId')->willReturn(1);
+        $order->method('getItems')->willReturn([$orderItem]);
+
+        $shipmentItem = $this->createMock(\Magento\Sales\Model\Order\Shipment\Item::class);
+        $shipmentItem->expects($this->once())->method('setData')->with(['sku' => 'simple']);
+        $shipmentItem->expects($this->once())->method('setOrderItemId')->with(5);
+        $shipmentItem->expects($this->once())->method('setQty')->with(2.0);
+
+        $shipmentItemFactory = $this->createStub(ShipmentItemInterfaceFactory::class);
+        $shipmentItemFactory->method('create')->willReturn($shipmentItem);
+
+        $dummyShipment = $this->createMock(ShipmentInterface::class);
+        $dummyShipment->expects($this->once())->method('setItems')->with([$shipmentItem]);
+        $dummyShipment->expects($this->once())->method('setOrderId')->with(1);
+
+        $shipmentRepository = $this->createMock(ShipmentRepositoryInterface::class);
+        $shipmentRepository->expects($this->once())->method('create')->willReturn($dummyShipment);
+        $configureRepository($shipmentRepository);
+
+        $searchCriteriaBuilder = $this->createStub(SearchCriteriaBuilder::class);
+        $searchCriteriaBuilder->method('addFilter')->willReturnSelf();
+        $searchCriteriaBuilder->method('create')->willReturn($this->createStub(SearchCriteriaInterface::class));
+
+        $target = new Shipment(
+            $shipmentRepository,
+            $shipmentItemFactory,
+            $searchCriteriaBuilder,
+            $this->createStub(PhraseFactory::class)
+        );
+        $target->setOrder($order);
+
+        $this->assertSame($dummyShipment, $target->getVariables()['shipment']);
+    }
 }

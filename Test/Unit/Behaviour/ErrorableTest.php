@@ -53,4 +53,14 @@ class ErrorableTest extends TestCase
         $this->targetTrait->addError('My error');
         $this->assertTrue($this->targetTrait->hasErrors());
     }
+
+    public function testSetErrorsReplacesAllErrors()
+    {
+        $this->targetTrait->addError('Old error');
+        $this->targetTrait->setErrors(['First', 'Second']);
+        $this->targetTrait->setError('Third');
+
+        $this->assertSame(['First', 'Second', 'Third'], $this->targetTrait->getErrors());
+        $this->assertSame('First, Second, Third', $this->targetTrait->getErrorString(', '));
+    }
 }
