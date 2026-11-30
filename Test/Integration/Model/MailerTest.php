@@ -112,6 +112,8 @@ class MailerTest extends TestCase
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Magento/Sales/_files/invoice.php
      * @magentoConfigFixture current_store trans_email/ident_sales/email sales@example.com
+     * @magentoConfigFixture default/system/smtp/disable 1
+     * @magentoConfigFixture current_store system/smtp/disable 1
      */
     public function testSendUsesSenderAndRecipient()
     {
@@ -131,6 +133,8 @@ class MailerTest extends TestCase
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Magento/Sales/_files/invoice.php
      * @magentoConfigFixture current_store trans_email/ident_general/email general@example.com
+     * @magentoConfigFixture default/system/smtp/disable 1
+     * @magentoConfigFixture current_store system/smtp/disable 1
      */
     public function testEmptySenderFallsBackToGeneralIdentity()
     {

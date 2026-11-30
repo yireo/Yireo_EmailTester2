@@ -8,12 +8,14 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Model\CustomerRegistry;
 use Magento\Customer\Model\ResourceModel\Customer as CustomerResource;
+use Magento\Framework\Message\MessageInterface;
 use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\ObjectManager;
 use Magento\TestFramework\TestCase\AbstractBackendController;
 use Yireo\EmailTester2\Model\Mailer\Variable\Customer as CustomerVariable;
+use Yireo\EmailTester2\Test\Integration\Stub\FailingPaymentHelper;
 use Yireo\EmailTester2\Test\Integration\Stub\StrayPagePaymentHelper;
 
 /**
@@ -166,6 +168,76 @@ class PreviewTest extends AbstractBackendController
         $this->assertStringContainsString('Email template &quot;does_not_exist_template&quot; does not exist', $body);
         $this->assertStringNotContainsString('Exception', $body);
         $this->assertStringNotContainsString('#0 ', $body);
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testPreviewIsNotFramedByOtherSites()
+    {
+        $this->dispatchPreview('sales_email_order_template');
+
+        $header = $this->getResponse()->getHeader('X-Frame-Options');
+        $this->assertNotFalse($header);
+        $this->assertSame('SAMEORIGIN', $header->getFieldValue());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testTemplateParameterIsEscapedInTitle()
+    {
+        $body = $this->dispatchPreview('<script>alert(1)</script>');
+
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $body);
+        $this->assertStringContainsString('<title>&lt;script&gt;alert(1)&lt;/script&gt;</title>', $body);
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testUnexpectedErrorShowsGenericMessage()
+    {
+        /** @var ObjectManager $objectManager */
+        $objectManager = Bootstrap::getObjectManager();
+        $objectManager->addSharedInstance(
+            $objectManager->create(FailingPaymentHelper::class),
+            PaymentHelper::class
+        );
+
+        $body = $this->dispatchPreview('sales_email_order_template');
+
+        $this->assertStringContainsString('Unable to render email, see var/log/yireo_emailtester2.log for details', $body);
+        $this->assertStringNotContainsString(FailingPaymentHelper::ERROR_MESSAGE, $body);
+    }
+
+    /**
+     * The preview only renders the email body, so the sender is deliberately not validated
+     *
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testPreviewDoesNotValidateSender()
+    {
+        $body = $this->dispatchPreview('sales_email_order_template', ['mail_from' => 'ceo@attacker.example']);
+
+        $this->assertStringContainsString('class="meta-info"', $body);
+        $this->assertStringNotContainsString('is not one of the email addresses', $body);
+    }
+
+    public function testPreviewWithoutEntitiesRedirectsWithWarning()
+    {
+        $this->getRequest()->setParams(['template' => 'sales_email_order_template', 'store_id' => 1]);
+        $this->dispatch($this->uri);
+
+        $this->assertRedirect($this->stringContains('emailtester/index/index'));
+        $this->assertSessionMessages(
+            $this->containsEqual('You have not added the required customers, products or orders yet'),
+            MessageInterface::TYPE_WARNING
+        );
     }
 
     private function dispatchPreview(string $templateId, array $overrides = []): string

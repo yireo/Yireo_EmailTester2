@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Integration\Controller\Adminhtml\Index;
 
+use Magento\Backend\Model\Session as BackendSession;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Message\MessageInterface;
@@ -53,6 +54,63 @@ class SendTest extends AbstractBackendController
             ),
             MessageInterface::TYPE_ERROR
         );
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     * @magentoConfigFixture current_store trans_email/ident_sales/email sales@example.com
+     * @magentoConfigFixture default/system/smtp/disable 1
+     * @magentoConfigFixture current_store system/smtp/disable 1
+     */
+    public function testValidRequestSendsEmailAndRemembersValues()
+    {
+        $backendSession = $this->_objectManager->get(BackendSession::class);
+        $backendSession->unsEmailtesterValues();
+
+        $this->dispatchSend(['mail_from' => 'sales@example.com', 'mail_to' => 'recipient@example.com']);
+
+        $this->assertRedirect($this->stringContains('emailtester/index/index/form_id/0'));
+        $this->assertSessionMessages(
+            $this->containsEqual('Message sent to recipient@example.com'),
+            MessageInterface::TYPE_NOTICE
+        );
+
+        $values = $backendSession->getEmailtesterValues();
+        $this->assertSame('recipient@example.com', $values['mail_to']);
+        $this->assertSame('sales@example.com', $values['mail_from']);
+        $this->assertSame('sales_email_order_template', $values['template']);
+        $this->assertArrayNotHasKey('email', $values);
+        $this->assertArrayNotHasKey('sender', $values);
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testUnknownTemplateIsRejected()
+    {
+        $this->dispatchSend(['template' => 'does_not_exist_template', 'mail_to' => 'recipient@example.com']);
+
+        $this->assertRedirect();
+        $this->assertSessionMessages(
+            $this->containsEqual('Email template &quot;does_not_exist_template&quot; does not exist'),
+            MessageInterface::TYPE_ERROR
+        );
+    }
+
+    private function dispatchSend(array $values): void
+    {
+        $this->getRequest()->setMethod(HttpRequest::METHOD_POST);
+        $this->getRequest()->setPostValue(array_merge([
+            'form_key' => $this->_objectManager->get(FormKey::class)->getFormKey(),
+            'template' => 'sales_email_order_template',
+            'store_id' => 1,
+            'mail_from' => '',
+            'mail_to' => 'recipient@example.com',
+        ], $values));
+
+        $this->dispatch($this->uri);
     }
 
     /**

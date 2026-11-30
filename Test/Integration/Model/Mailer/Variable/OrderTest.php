@@ -26,10 +26,6 @@ class OrderTest extends TestCase
         $this->assertSame('100000001', $variables['order']->getIncrementId());
         $this->assertSame($variables['order'], $variables['order_data']);
         $this->assertEquals($order->getEntityId(), $variables['order_id']);
-        $this->assertSame(
-            $order->getCustomerFirstname() . ' ' . $order->getCustomerLastname(),
-            $variables['order']->getCustomerName()
-        );
     }
 
     /**

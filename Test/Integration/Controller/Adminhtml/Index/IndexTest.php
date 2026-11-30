@@ -52,6 +52,32 @@ class IndexTest extends AbstractBackendController
         $this->assertStringNotContainsString('Preview Email', (string)$this->getResponse()->getBody());
     }
 
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testNoWarningsAndVersionWithEntities()
+    {
+        $this->dispatch($this->uri);
+        $body = (string)$this->getResponse()->getBody();
+
+        $this->assertMatchesRegularExpression('/Yireo EmailTester version \d+\.\d+\.\d+/', $body);
+        $this->assertSessionMessages($this->isEmpty(), \Magento\Framework\Message\MessageInterface::TYPE_WARNING);
+    }
+
+    public function testPreviewButtonIsHiddenWithoutAccess()
+    {
+        $this->_objectManager->get(AclBuilder::class)
+            ->getAcl()
+            ->deny($this->_auth->getUser()->getRoles(), 'Yireo_EmailTester2::preview');
+
+        $this->dispatch($this->uri);
+        $body = (string)$this->getResponse()->getBody();
+
+        $this->assertStringNotContainsString('Preview Email', $body);
+        $this->assertStringContainsString('Send Email', $body);
+    }
+
     public function testButtonsAreHiddenWithoutAccess()
     {
         $this->_objectManager->get(AclBuilder::class)
