@@ -433,11 +433,31 @@ class Mailer extends DataObject
         $template = $this->getTemplate();
         $recipient = $this->getRecipient();
 
-        $this->transportBuilder->setTemplateIdentifier($template->getId())
+        $templateIdentifier = $template->getId();
+        $templateModel = null;
+        if ($this->isThemeTemplate()) {
+            $templateIdentifier = (string)$this->getData('template');
+            $templateModel = ThemeTemplate::class;
+        }
+
+        $this->transportBuilder->setTemplateIdentifier($templateIdentifier)
+            ->setTemplateModel($templateModel)
             ->setTemplateOptions($this->getTemplateOptions())
             ->setTemplateVars($this->getTemplateVariables())
             ->setFrom($this->getSender()->getAsArray())
             ->addTo($recipient->getEmail(), $recipient->getName());
+    }
+
+    /**
+     * Check whether the template ID refers to a template of a specific theme (like "template_id/Vendor/theme")
+     *
+     * @return bool
+     */
+    private function isThemeTemplate(): bool
+    {
+        $parts = $this->templateConfig->parseTemplateIdParts((string)$this->getData('template'));
+
+        return !empty($parts['theme']);
     }
 
     /**
