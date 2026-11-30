@@ -5,7 +5,6 @@ namespace Yireo\EmailTester2\Test\Integration\Model;
 
 use Magento\Email\Model\Template;
 use Magento\Framework\Exception\LocalizedException;
-use Magento\Theme\Model\Theme\Registration;
 use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -189,7 +188,8 @@ class MailerTest extends TestCase
      */
     public function testThemeSpecificTemplateUsesThatTheme()
     {
-        Bootstrap::getObjectManager()->get(Registration::class)->register();
+        // Resolved by name, because the package name of Magento_Theme differs between Magento and Mage-OS
+        Bootstrap::getObjectManager()->get('Magento\Theme\Model\Theme\Registration')->register();
         $themeText = 'customer_create_account_email_template template from Vendor/custom_theme';
 
         $mailer = $this->createMailer('');
