@@ -99,8 +99,8 @@
         }
     ],
     "tests": {
-        "unit": 15,
-        "integration": 29,
-        "functional": 0
+        "unit": 74,
+        "integration": 63,
+        "functional": 14
     }
 }
