@@ -472,7 +472,7 @@ class Mailer extends DataObject
         $variables['subject'] = $template->getSubject();
 
         if ($this->matchTemplate($template, 'checkout_payment_failed_template')) {
-            $variables['customer'] = $variables['customerName'];
+            $variables['customer'] = $variables['customerName'] ?? '';
         }
 
         $this->dispatchEventEmailOrderSetTemplateVarsBefore($variables);
