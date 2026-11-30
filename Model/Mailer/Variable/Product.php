@@ -86,7 +86,7 @@ class Product implements VariableInterface
         }
 
         if (empty($product)) {
-            $phrase = $this->phraseFactory->create(['text' => 'Could not find any customer entity']);
+            $phrase = $this->phraseFactory->create(['text' => 'Could not find any product entity']);
             throw new NoSuchEntityException($phrase);
         }
 
