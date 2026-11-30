@@ -1,0 +1,5 @@
+{
+  "paths": {
+    "@yireo-emailtester2/*": ["lib/*"]
+  }
+}
