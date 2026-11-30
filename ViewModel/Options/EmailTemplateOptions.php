@@ -69,6 +69,7 @@ class EmailTemplateOptions implements OptionSourceInterface, ArgumentInterface
         }
 
         array_unshift($options, ['value' => '', 'label' => '']);
+        $this->options = $options;
 
         return $options;
     }

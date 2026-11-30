@@ -89,6 +89,7 @@ class Email implements OptionSourceInterface
         }
 
         array_unshift($options, ['value' => '', 'label' => '']);
+        $this->options = $options;
 
         return $options;
     }
