@@ -104,8 +104,8 @@ class Customer implements VariablesInterface
         $customer = $this->getVariable();
 
         return [
-            'customerFirstName' => $customer->getFirstName(),
-            'customerLastName' => $customer->getLastName(),
+            'customerFirstName' => $customer->getData('firstname'),
+            'customerLastName' => $customer->getData('lastname'),
             'customerName' => $customer->getName(),
             'customerEmail' => $customer->getEmail(),
         ];
