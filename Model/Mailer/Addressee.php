@@ -49,7 +49,7 @@ class Addressee
     public function getName(): string
     {
         if (empty($this->name)) {
-            $this->name = $this->scopeConfig->getValue(
+            $this->name = (string)$this->scopeConfig->getValue(
                 'trans_email/ident_general/name',
                 ScopeInterface::SCOPE_STORE
             );
@@ -77,7 +77,7 @@ class Addressee
     public function getEmail(): string
     {
         if (empty($this->email)) {
-            $this->email = $this->scopeConfig->getValue(
+            $this->email = (string)$this->scopeConfig->getValue(
                 'trans_email/ident_general/email',
                 ScopeInterface::SCOPE_STORE
             );
