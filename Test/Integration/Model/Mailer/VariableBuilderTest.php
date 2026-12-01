@@ -10,6 +10,7 @@ use Magento\Customer\Model\Data\CustomerSecure;
 use Magento\Sales\Api\Data\InvoiceInterface;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\Sales\Model\Order;
+use Magento\Sales\Model\ResourceModel\Order as OrderResource;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -60,5 +61,45 @@ class VariableBuilderTest extends TestCase
         $this->assertSame('customer@example.com', $variables['customerEmail']);
         $this->assertSame(CustomerVariable::DUMMY_RP_TOKEN, $variables['customer']->getData('rp_token'));
         $this->assertNull($variables['customer']->getData('password_hash'));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     * @magentoDataFixture Magento/Catalog/_files/product_simple_duplicated.php
+     */
+    public function testGetVariablesDerivesCustomerAndProductFromGuestOrder()
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $order = $objectManager->get(OrderInterfaceFactory::class)->create()->loadByIncrementId('100000001');
+        $order->setCustomerId(null);
+        $order->setCustomerIsGuest(true);
+        $order->setCustomerEmail('grace.guest@example.com');
+        $order->setCustomerFirstname('Grace');
+        $order->setCustomerLastname('Guest');
+        $orderedProduct = $objectManager->get(ProductRepositoryInterface::class)->get('simple-1');
+        foreach ($order->getAllItems() as $item) {
+            $item->setProductId($orderedProduct->getId());
+            $item->setSku('simple-1');
+        }
+        $objectManager->get(OrderResource::class)->save($order);
+
+        $variableBuilder = $objectManager->create(VariableBuilder::class);
+        $variableBuilder->setData([
+            'store_id' => 1,
+            'order_id' => (int)$order->getEntityId(),
+            'template' => 'customer_password_forgot_email_template',
+            'template_code' => 'customer_password_forgot_email_template',
+        ]);
+        $variables = $variableBuilder->getVariables();
+
+        $this->assertInstanceOf(CustomerSecure::class, $variables['customer']);
+        $this->assertSame('grace.guest@example.com', $variables['customerEmail']);
+        $this->assertSame('Grace Guest', $variables['customerName']);
+        $this->assertNull($variables['customer']->getId());
+        $this->assertSame(CustomerVariable::DUMMY_RP_TOKEN, $variables['customer']->getData('rp_token'));
+
+        $this->assertInstanceOf(ProductInterface::class, $variables['product']);
+        $this->assertSame('simple-1', $variables['product']->getSku());
     }
 }

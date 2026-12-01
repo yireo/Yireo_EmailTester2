@@ -38,6 +38,77 @@ class CustomerTest extends TestCase
         $this->assertSame('order@example.com', $target->getVariable()->getData('email'));
     }
 
+    public function testGetVariableUsesCustomerDataOfGuestOrder(): void
+    {
+        $customerRepository = $this->createMock(CustomerRepositoryInterface::class);
+        $customerRepository->expects($this->never())->method('getById');
+        $customerRepository->expects($this->never())->method('getList');
+
+        $target = $this->createTarget($customerRepository);
+        $target->setOrder($this->createGuestOrder(0));
+
+        $customer = $target->getVariable();
+
+        $this->assertNull($customer->getData('id'));
+        $this->assertSame('guest@example.com', $customer->getData('email'));
+        $this->assertSame('Grace', $customer->getData('firstname'));
+        $this->assertSame('Guest', $customer->getData('lastname'));
+        $this->assertSame('Grace Guest', $customer->getData('name'));
+        $this->assertSame(2, $customer->getData('store_id'));
+        $this->assertSame(Customer::DUMMY_RP_TOKEN, $customer->getData('rp_token'));
+        $this->assertNull($customer->getData('password_hash'));
+        $this->assertSame([
+            'customerFirstName' => 'Grace',
+            'customerLastName' => 'Guest',
+            'customerName' => 'Grace Guest',
+            'customerEmail' => 'guest@example.com',
+        ], $target->getVariables());
+    }
+
+    public function testGetVariableUsesCustomerDataOfOrderWithDeletedCustomer(): void
+    {
+        $customerRepository = $this->createMock(CustomerRepositoryInterface::class);
+        $customerRepository->method('getById')->with(7)->willThrowException(new NoSuchEntityException());
+        $customerRepository->expects($this->never())->method('getList');
+
+        $target = $this->createTarget($customerRepository);
+        $target->setOrder($this->createGuestOrder(7));
+
+        $this->assertSame('guest@example.com', $target->getVariable()->getData('email'));
+    }
+
+    public function testGuestOrderUsesEmailAsNameWithoutCustomerName(): void
+    {
+        $order = $this->createStub(OrderInterface::class);
+        $order->method('getCustomerEmail')->willReturn('nameless@example.com');
+
+        $target = $this->createTarget($this->createRepositoryWithList([]));
+        $target->setOrder($order);
+
+        $this->assertSame('nameless@example.com', $target->getVariable()->getData('name'));
+    }
+
+    public function testCustomerIdTakesPrecedenceOverGuestOrder(): void
+    {
+        $customerRepository = $this->createMock(CustomerRepositoryInterface::class);
+        $customerRepository->expects($this->once())->method('getById')->with(3)
+            ->willReturn($this->createCustomer(3, 'chosen@example.com'));
+
+        $target = $this->createTarget($customerRepository);
+        $target->setOrder($this->createGuestOrder(0));
+        $target->setCustomerId(3);
+
+        $this->assertSame('chosen@example.com', $target->getVariable()->getData('email'));
+    }
+
+    public function testGetVariableFallsBackToFirstCustomerForOrderWithoutEmail(): void
+    {
+        $target = $this->createTarget($this->createRepositoryWithList([$this->createCustomer(1, 'first@example.com')]));
+        $target->setOrder($this->createStub(OrderInterface::class));
+
+        $this->assertSame('first@example.com', $target->getVariable()->getData('email'));
+    }
+
     public function testCustomerIdTakesPrecedenceOverCustomerOfOrder(): void
     {
         $customerRepository = $this->createMock(CustomerRepositoryInterface::class);
@@ -134,6 +205,18 @@ class CustomerTest extends TestCase
             $customerViewHelper,
             $phraseFactory
         );
+    }
+
+    private function createGuestOrder(int $customerId): OrderInterface
+    {
+        $order = $this->createStub(OrderInterface::class);
+        $order->method('getCustomerId')->willReturn($customerId);
+        $order->method('getCustomerEmail')->willReturn('guest@example.com');
+        $order->method('getCustomerFirstname')->willReturn('Grace');
+        $order->method('getCustomerLastname')->willReturn('Guest');
+        $order->method('getStoreId')->willReturn(2);
+
+        return $order;
     }
 
     private function createRepositoryWithList(array $customers): CustomerRepositoryInterface
