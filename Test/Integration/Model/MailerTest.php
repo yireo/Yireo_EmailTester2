@@ -8,6 +8,7 @@ use Magento\Framework\Exception\LocalizedException;
 use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yireo\EmailTester2\Model\Mailer;
 
@@ -178,6 +179,43 @@ class MailerTest extends TestCase
         $mailer->setData('template', (string)$template->getId());
 
         $this->assertStringContainsString('<p>Custom order 100000001</p>', $mailer->getHtml());
+    }
+
+    public static function alertTemplateDataProvider(): array
+    {
+        return [
+            'stock alert' => ['catalog_productalert_email_stock_template', 'In stock alert!', 'Price change alert!'],
+            'price alert' => ['catalog_productalert_email_price_template', 'Price change alert!', 'In stock alert!'],
+        ];
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     * @magentoAppIsolation enabled
+     */
+    #[DataProvider('alertTemplateDataProvider')]
+    public function testDatabaseAlertTemplateRendersAlertGridOfOriginalTemplate(
+        string $origTemplateCode,
+        string $expectedText,
+        string $unexpectedText
+    ) {
+        $template = Bootstrap::getObjectManager()->create(Template::class);
+        $template->setData([
+            'template_code' => 'EmailTester2 custom ' . $origTemplateCode,
+            'template_text' => '<div>{{var alertGrid|raw}}</div>',
+            'template_subject' => 'Custom alert subject',
+            'template_type' => Template::TYPE_HTML,
+            'orig_template_code' => $origTemplateCode,
+        ]);
+        $template->save();
+
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', (string)$template->getId());
+        $html = $mailer->getHtml();
+
+        $this->assertStringContainsString($expectedText, $html);
+        $this->assertStringNotContainsString($unexpectedText, $html);
     }
 
     /**
