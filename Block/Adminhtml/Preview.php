@@ -64,6 +64,9 @@ class Preview extends Text
         $data['customer_id'] = (int)$this->_request->getParam('customer_id');
         $data['product_id'] = (int)$this->_request->getParam('product_id');
         $data['order_id'] = (int)$this->_request->getParam('order_id');
+        $data['shipment_id'] = (int)$this->_request->getParam('shipment_id');
+        $data['invoice_id'] = (int)$this->_request->getParam('invoice_id');
+        $data['creditmemo_id'] = (int)$this->_request->getParam('creditmemo_id');
         $data['template'] = (string)$this->_request->getParam('template');
         $data['mail_from'] = (string)$this->_request->getParam('mail_from');
         $data['mail_to'] = (string)$this->_request->getParam('mail_to');

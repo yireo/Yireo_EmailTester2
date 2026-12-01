@@ -166,6 +166,9 @@ class Send extends Action implements HttpPostActionInterface
         $data['customer_id'] = (int)$this->request->getParam('customer_id');
         $data['product_id'] = (int)$this->request->getParam('product_id');
         $data['order_id'] = (int)$this->request->getParam('order_id');
+        $data['shipment_id'] = (int)$this->request->getParam('shipment_id');
+        $data['invoice_id'] = (int)$this->request->getParam('invoice_id');
+        $data['creditmemo_id'] = (int)$this->request->getParam('creditmemo_id');
         $data['template'] = (string)$this->request->getParam('template');
         $data['email'] = (string)$this->request->getParam('mail_to');
         $data['sender'] = (string)$this->request->getParam('mail_from');
@@ -188,6 +191,9 @@ class Send extends Action implements HttpPostActionInterface
             'store_id' => $data['store_id'],
             'customer_id' => $data['customer_id'],
             'order_id' => $data['order_id'],
+            'shipment_id' => $data['shipment_id'],
+            'invoice_id' => $data['invoice_id'],
+            'creditmemo_id' => $data['creditmemo_id'],
             'product_id' => $data['product_id'],
         ]);
     }

@@ -22,6 +22,9 @@ class FormTest extends TestCase
             'customer_id' => 11,
             'order_id' => 33,
             'product_id' => 22,
+            'shipment_id' => 0,
+            'invoice_id' => 0,
+            'creditmemo_id' => 0,
         ], $this->createForm(null)->getFormData());
     }
 

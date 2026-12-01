@@ -37,6 +37,9 @@ class Form
             'customer_id' => $this->config->getDefaultCustomer(),
             'order_id' => $this->config->getDefaultOrder(),
             'product_id' => $this->config->getDefaultProduct(),
+            'shipment_id' => 0,
+            'invoice_id' => 0,
+            'creditmemo_id' => 0,
         ];
 
         $sessionData = $this->getDataFromSession();

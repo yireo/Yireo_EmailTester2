@@ -83,6 +83,27 @@ class SendCommand extends Command
         );
 
         $this->addOption(
+            'shipment_id',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Shipment ID'
+        );
+
+        $this->addOption(
+            'invoice_id',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Invoice ID'
+        );
+
+        $this->addOption(
+            'creditmemo_id',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Credit Memo ID'
+        );
+
+        $this->addOption(
             'product_id',
             null,
             InputOption::VALUE_OPTIONAL,
@@ -107,6 +128,9 @@ class SendCommand extends Command
         $data['customer_id'] = $this->getNumberOption($input, 'customer_id', $this->config->getDefaultCustomer());
         $data['product_id'] = $this->getNumberOption($input, 'product_id', $this->config->getDefaultProduct());
         $data['order_id'] = $this->getNumberOption($input, 'order_id', $this->config->getDefaultOrder());
+        $data['shipment_id'] = $this->getNumberOption($input, 'shipment_id');
+        $data['invoice_id'] = $this->getNumberOption($input, 'invoice_id');
+        $data['creditmemo_id'] = $this->getNumberOption($input, 'creditmemo_id');
 
         $this->state->setAreaCode(Area::AREA_FRONTEND);
 
