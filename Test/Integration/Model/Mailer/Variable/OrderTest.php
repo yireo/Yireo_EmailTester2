@@ -74,6 +74,57 @@ class OrderTest extends TestCase
 
         $this->assertTrue((bool)$order->getIsVirtual());
         $this->assertFalse((bool)$order->getIsNotVirtual());
+        $this->assertFalse($order->getData('is_not_virtual'));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+     */
+    public function testSelectedPhysicalProductMakesVirtualOrderNonVirtual()
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $product = $objectManager->get(ProductRepositoryInterface::class)->get('simple');
+        $fixtureOrder = $this->getFixtureOrder();
+        $fixtureOrder->setIsVirtual(1)->save();
+
+        $target = $objectManager->create(Order::class);
+        $target->setOrderId((int)$fixtureOrder->getEntityId());
+        $target->setProductId((int)$product->getId());
+        $target->setStoreId(1);
+        $order = $target->getVariables()['order_data'];
+
+        $this->assertFalse((bool)$order->getIsVirtual());
+        $this->assertTrue($order->getData('is_not_virtual'));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testPhysicalOrderWithoutSelectedProductExposesIsNotVirtualToTemplates()
+    {
+        $target = Bootstrap::getObjectManager()->create(Order::class);
+        $target->setOrderId((int)$this->getFixtureOrder()->getEntityId());
+        $order = $target->getVariables()['order_data'];
+
+        $this->assertFalse((bool)$order->getIsVirtual());
+        $this->assertTrue($order->getData('is_not_virtual'));
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testVirtualOrderWithoutSelectedProductKeepsItsVirtualFlag()
+    {
+        $fixtureOrder = $this->getFixtureOrder();
+        $fixtureOrder->setIsVirtual(1)->save();
+
+        $target = Bootstrap::getObjectManager()->create(Order::class);
+        $target->setOrderId((int)$fixtureOrder->getEntityId());
+        $order = $target->getVariables()['order_data'];
+
+        $this->assertTrue((bool)$order->getIsVirtual());
+        $this->assertFalse($order->getData('is_not_virtual'));
     }
 
     private function getFixtureOrder(): \Magento\Sales\Model\Order

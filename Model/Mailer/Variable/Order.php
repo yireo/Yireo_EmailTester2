@@ -66,6 +66,7 @@ class Order implements VariablesInterface
         $order = $this->getOrder();
         $this->setProductInOrder($order);
         $order->setCustomerName($order->getCustomerFirstname() . ' ' . $order->getCustomerLastname());
+        $order->setData('is_not_virtual', !$order->getIsVirtual());
 
         return [
             'order' => $order,
@@ -96,9 +97,7 @@ class Order implements VariablesInterface
             $item->setSku($product->getSku());
         }
 
-        $isVirtual = $product->getIsVirtual();
-        $order->setIsVirtual($isVirtual);
-        $order->setIsNotVirtual(!$isVirtual);
+        $order->setIsVirtual((int)$product->getIsVirtual());
 
         return true;
     }
@@ -145,7 +144,6 @@ class Order implements VariablesInterface
             $order->setCustomerLastname($customer->getLastname());
             $order->setCustomerNote('Some customer note');
             $order->setEmailCustomerNote('Some customer note');
-            $order->setIsNotVirtual($order->getIsNotVirtual());
             $order->setCustomer($customer);
         }
 
