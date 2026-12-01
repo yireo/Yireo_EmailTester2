@@ -24,6 +24,8 @@ final class ShipmentSelectTest extends TestCase
         $this->assertSame('Magento_Sales::shipment', $field->getData('acl_resource'));
         $this->assertSame('shipment', $field->getData('entity_type'));
         $this->assertSame('Select shipment', $field->getButtonLabel());
+        $this->assertSame('created_at', $field->getData('sort_field'));
+        $this->assertSame('DESC', $field->getData('sort_direction'));
     }
 
     public function testShipmentPickerFormatsPreviewAndUsesEntitySelectTemplate(): void

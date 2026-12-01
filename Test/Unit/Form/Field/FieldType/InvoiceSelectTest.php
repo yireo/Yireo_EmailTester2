@@ -24,6 +24,8 @@ final class InvoiceSelectTest extends TestCase
         $this->assertSame('Magento_Sales::sales_invoice', $field->getData('acl_resource'));
         $this->assertSame('invoice', $field->getData('entity_type'));
         $this->assertSame('Select invoice', $field->getButtonLabel());
+        $this->assertSame('created_at', $field->getData('sort_field'));
+        $this->assertSame('DESC', $field->getData('sort_direction'));
     }
 
     public function testInvoicePickerFormatsPreviewAndUsesEntitySelectTemplate(): void

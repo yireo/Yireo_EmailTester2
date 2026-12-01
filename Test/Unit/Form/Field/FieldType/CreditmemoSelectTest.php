@@ -24,6 +24,8 @@ final class CreditmemoSelectTest extends TestCase
         $this->assertSame('Magento_Sales::sales_creditmemo', $field->getData('acl_resource'));
         $this->assertSame('creditmemo', $field->getData('entity_type'));
         $this->assertSame('Select credit memo', $field->getButtonLabel());
+        $this->assertSame('created_at', $field->getData('sort_field'));
+        $this->assertSame('DESC', $field->getData('sort_direction'));
     }
 
     public function testCreditmemoPickerFormatsPreviewAndUsesEntitySelectTemplate(): void

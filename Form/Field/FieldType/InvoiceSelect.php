@@ -30,6 +30,11 @@ class InvoiceSelect extends FieldTypeAbstract implements EntitySelectInterface
             $field->setData('acl_resource', 'Magento_Sales::sales_invoice');
         }
 
+        if (empty($field->getData('sort_field'))) {
+            $field->setData('sort_field', 'created_at');
+            $field->setData('sort_direction', 'DESC');
+        }
+
         if (empty($field->getData('entity_type'))) {
             $field->setData('entity_type', 'invoice');
         }
