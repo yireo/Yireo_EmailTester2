@@ -3,8 +3,10 @@ import {
     expect,
     clickPreview,
     clickSend,
+    comboboxOptions,
     createFixtures,
     field,
+    fieldValue,
     fillField,
     loginAsAdmin,
     openForm,
@@ -60,7 +62,8 @@ export function defineEmailTesterTests(theme: string) {
 
         await expect(field(page, 'mail_from')).toHaveValue(SENDER);
         await expect(field(page, 'mail_to')).toHaveValue(RECIPIENT);
-        await expect(field(page, 'template')).toHaveValue('sales_email_order_template');
+        await expect(fieldValue(page, 'template')).toHaveValue('sales_email_order_template');
+        await expect(field(page, 'template')).not.toHaveValue('');
         await expect(field(page, 'customer_id')).toHaveValue(fixtures.customerId);
         await expect(field(page, 'product_id')).toHaveValue(fixtures.productId);
         await expect(field(page, 'order_id')).toHaveValue(fixtures.orderId);
@@ -157,9 +160,9 @@ export function defineEmailTesterTests(theme: string) {
 
     test('renders a theme-specific template variant', async function ({page}) {
         await openForm(page);
-        const variant = await field(page, 'template').locator('option')
+        const variant = await comboboxOptions(page, 'template')
             .evaluateAll(options => options
-                .map(option => (option as HTMLOptionElement).value)
+                .map(option => option.getAttribute('data-value') ?? '')
                 .find(value => /^sales_email_order_template\/[^/]+\/[^/]+$/.test(value)));
         test.skip(!variant, 'No theme provides a variant of the order email');
 
@@ -168,6 +171,72 @@ export function defineEmailTesterTests(theme: string) {
 
         await expect(preview.locator('.meta-info')).toContainText('Subject:');
         await expect(preview.locator('body')).not.toContainText('does not exist');
+    });
+
+    test('filters the email templates while typing', async function ({page}) {
+        await openForm(page);
+        const input = field(page, 'template');
+        const selectedLabel = await input.inputValue();
+        const total = await comboboxOptions(page, 'template').count();
+        expect(total, 'Number of email templates').toBeGreaterThan(10);
+
+        await input.click();
+        await expect(input).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByRole('listbox', {name: 'Email Template'})).toBeVisible();
+
+        await input.fill('password forgot');
+        const filtered = comboboxOptions(page, 'template');
+        await expect(filtered.and(page.locator('[data-value="customer_password_forgot_email_template"]'))).toBeVisible();
+        await expect(filtered.and(page.locator('[data-value="sales_email_order_template"]'))).toHaveCount(0);
+        expect(await filtered.count()).toBeLessThan(total);
+
+        await input.fill('no-template-matches-this-text');
+        await expect(filtered).toHaveCount(0);
+        await expect(page.locator('.loki-combobox-empty')).toBeVisible();
+
+        await input.press('Escape');
+        await expect(input).toHaveAttribute('aria-expanded', 'false');
+        await expect(input).toHaveValue(selectedLabel);
+        await expect(fieldValue(page, 'template')).toHaveValue('sales_email_order_template');
+    });
+
+    test('selects an email template with the keyboard', async function ({page}) {
+        await openForm(page);
+        const input = field(page, 'template');
+
+        await input.focus();
+        await input.fill('catalog_productalert_email_stock');
+        await expect(input).toHaveAttribute('aria-activedescendant', /-option-0$/);
+        await input.press('End');
+        await input.press('Home');
+        await expect(input).toHaveAttribute('aria-activedescendant', /-option-0$/);
+        const activeOption = page.locator('#' + await input.getAttribute('aria-activedescendant'));
+        const value = await activeOption.getAttribute('data-value');
+        expect(value).toMatch(/^catalog_productalert_email_stock_template/);
+
+        await input.press('Enter');
+        await expect(input).toHaveAttribute('aria-expanded', 'false');
+        await expect(fieldValue(page, 'template')).toHaveValue(value!);
+        await expect(input).toBeFocused();
+    });
+
+    test('derives customer and product from the order when they are empty', async function ({page}) {
+        await openForm(page);
+        await fillField(page, 'customer_id', '');
+        await fillField(page, 'product_id', '');
+        await fillField(page, 'template', 'customer_password_forgot_email_template');
+        const preview = await clickPreview(page);
+
+        await expect(page.getByText(/^Please add a valid (Customer|Product)$/)).not.toBeVisible();
+        await expect(preview.locator('body')).toContainText(/John Doe|john\.doe@example\.com/);
+        await expect(preview.locator('body')).not.toContainText('Emma Tester');
+        const params = new URL(preview.url()).searchParams;
+        expect(params.has('customer_id'), 'Preview URL contains customer_id').toBe(false);
+        expect(params.has('product_id'), 'Preview URL contains product_id').toBe(false);
+
+        await fillField(page, 'template', 'catalog_productalert_email_stock_template');
+        const stockPreview = await clickPreview(page);
+        await expect(stockPreview.locator('body')).toContainText(PRODUCT_NAME);
     });
 
     test('uses a dummy token in the password reset email', async function ({page}) {

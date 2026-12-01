@@ -191,8 +191,28 @@ export async function openForm(page: Page) {
 
 export const field = (page: Page, name: string) => page.locator('#item-' + name.replace(/_/g, '-'));
 
+export const fieldValue = (page: Page, name: string) => page.locator(`input[type="hidden"][data-name="${name}"]`);
+
+export const comboboxOptions = (page: Page, name: string) =>
+    page.locator('#item-' + name.replace(/_/g, '-') + '-listbox [role="option"]');
+
+export async function selectComboboxOption(page: Page, name: string, value: string) {
+    const input = field(page, name);
+    await input.click();
+    await input.fill(value);
+    await comboboxOptions(page, name).and(page.locator(`[data-value="${value}"]`)).click();
+
+    await expect(fieldValue(page, name)).toHaveValue(value);
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+}
+
 export async function fillField(page: Page, name: string, value: string) {
     const input = field(page, name);
+    if (await input.getAttribute('role') === 'combobox') {
+        await selectComboboxOption(page, name, value);
+        return;
+    }
+
     if (await input.evaluate(element => element.tagName === 'SELECT')) {
         await input.selectOption(value);
     } else {

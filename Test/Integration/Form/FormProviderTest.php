@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Integration\Form;
 
+use Loki\AdminComponents\Form\Field\FieldType\Combobox;
 use Loki\AdminComponents\Ui\Button\Button;
 use Magento\Backend\Model\Session;
 use Magento\Framework\AuthorizationInterface;
@@ -71,6 +72,26 @@ class FormProviderTest extends TestCase
         }
 
         $this->assertSame($expectedTypes, $actualTypes);
+    }
+
+    public function testTemplateIsSearchableAndCustomerAndProductDefaultToTheOrder(): void
+    {
+        $fields = [];
+        foreach ($this->createFormProvider([])->getForm()->getFieldsets() as $fieldset) {
+            foreach ($fieldset->getFields() as $field) {
+                $fields[$field->getCode()] = $field;
+            }
+        }
+
+        $this->assertInstanceOf(Combobox::class, $fields['template']->getFieldType());
+        $this->assertTrue($fields['template']->isRequired());
+        $this->assertContains(
+            'sales_email_order_template',
+            array_column($fields['template']->getFieldType()->getFlatOptions(), 'value')
+        );
+        $this->assertFalse($fields['customer_id']->isRequired());
+        $this->assertFalse($fields['product_id']->isRequired());
+        $this->assertTrue($fields['order_id']->isRequired());
     }
 
     #[DataProvider('aclDataProvider')]
