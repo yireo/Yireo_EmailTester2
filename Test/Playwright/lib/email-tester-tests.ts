@@ -41,8 +41,12 @@ export function defineEmailTesterTests(theme: string) {
         await page.goto(href!);
 
         await expect(page.locator('h1.page-title')).toContainText('Yireo EmailTester');
-        for (const fieldset of ['Generic Settings', 'Customer Options', 'Product Options', 'Order Options']) {
+        for (const fieldset of ['Generic Settings', 'Customer Options', 'Product Options', 'Order Options', 'Sales Documents (optional)']) {
             await expect(page.getByText(fieldset, {exact: true})).toBeVisible();
+        }
+        for (const label of ['Shipment', 'Invoice', 'Credit Memo']) {
+            await expect(page.getByLabel(label, {exact: true})).toBeVisible();
+            await expect(page.getByRole('button', {name: `Select ${label.toLowerCase()}`, exact: true})).toBeVisible();
         }
         await expect(page.getByRole('button', {name: 'Send Email'})).toBeVisible();
         await expect(page.getByRole('button', {name: 'Preview Email'})).toBeVisible();
@@ -102,13 +106,39 @@ export function defineEmailTesterTests(theme: string) {
         expect(popupOpened, 'A preview window was opened').toBe(false);
     });
 
-    test('previews the order email in a sandbox', async function ({page}) {
+    test('opens the shipment picker', async function ({page}) {
         await openForm(page);
+        const gridResponse = page.waitForResponse(response =>
+            new URL(response.url()).searchParams.get('namespace') === 'sales_order_shipment_grid'
+        );
+        await page.getByRole('button', {name: 'Select shipment', exact: true}).click();
+
+        const dialog = page.getByRole('dialog').filter({
+            has: page.getByRole('heading', {name: 'Select shipment', exact: true}),
+        });
+        await expect(dialog.getByRole('textbox', {name: 'Search by keyword', exact: true})).toBeVisible();
+        await expect(dialog.getByRole('table')).toBeVisible();
+        const response = await gridResponse;
+        expect(response.ok(), 'Shipment grid response').toBe(true);
+        expect((await response.json()).items).toEqual(expect.any(Array));
+    });
+
+    test('previews the order email in a sandbox without sales documents', async function ({page}) {
+        await openForm(page);
+        const documentFields = ['shipment_id', 'invoice_id', 'creditmemo_id'];
+        for (const name of documentFields) {
+            await expect(field(page, name)).toHaveValue(/^0?$/);
+        }
         const preview = await clickPreview(page);
 
         await expect(preview.locator('.meta-info')).toContainText('Subject:');
         await expect(preview.locator('body')).toContainText('Thank you for your order');
         await expect(preview.locator('body')).toContainText(PRODUCT_NAME);
+        await expect(page.getByText(/^Please add a valid (Shipment|Invoice|Credit Memo)$/i)).not.toBeVisible();
+        const params = new URL(preview.url()).searchParams;
+        for (const name of documentFields) {
+            expect(params.has(name), `Preview URL contains ${name}`).toBe(false);
+        }
 
         const response = await page.request.get(preview.url());
         const headers = response.headers();
