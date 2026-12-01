@@ -1,13 +1,19 @@
 <?php
 namespace Yireo\EmailTester2\Test\Integration;
 
+use Loki\AdminComponents\Controller\Adminhtml\Index\Entity;
+use Loki\AdminComponents\Form\Field\FieldTypeProvider;
 use Magento\Backend\Model\Menu\Config as MenuConfig;
 use Magento\Framework\Acl\AclResource\ProviderInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Logger\Monolog;
+use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use Yireo\EmailTester2\Form\Field\FieldType\CreditmemoSelect;
+use Yireo\EmailTester2\Form\Field\FieldType\InvoiceSelect;
+use Yireo\EmailTester2\Form\Field\FieldType\ShipmentSelect;
 use Yireo\EmailTester2\Model\Mailer;
 use Yireo\EmailTester2\Model\TransportBuilder;
 
@@ -61,6 +67,35 @@ class DiTest extends TestCase
         }
 
         $this->assertSame('0', (string)$scopeConfig->getValue('emailtester2/settings/debug'));
+    }
+
+    public function testSalesDocumentFieldTypesAreRegistered(): void
+    {
+        $provider = Bootstrap::getObjectManager()->get(FieldTypeProvider::class);
+
+        $this->assertInstanceOf(ShipmentSelect::class, $provider->getFieldTypeByCode('shipment_select'));
+        $this->assertInstanceOf(InvoiceSelect::class, $provider->getFieldTypeByCode('invoice_select'));
+        $this->assertInstanceOf(CreditmemoSelect::class, $provider->getFieldTypeByCode('creditmemo_select'));
+    }
+
+    #[AppArea('adminhtml')]
+    public function testSalesDocumentEntityTypesAreRegisteredAlongsideDefaultEntityTypes(): void
+    {
+        $controller = Bootstrap::getObjectManager()->create(Entity::class);
+        $entityTypes = (new ReflectionProperty(Entity::class, 'entityTypes'))->getValue($controller);
+
+        $expectedResources = [
+            'shipment' => 'Magento_Sales::shipment',
+            'invoice' => 'Magento_Sales::sales_invoice',
+            'creditmemo' => 'Magento_Sales::sales_creditmemo',
+            'customer' => 'Magento_Customer::manage',
+            'order' => 'Magento_Sales::sales_order',
+            'product' => 'Magento_Catalog::products',
+        ];
+
+        foreach ($expectedResources as $entityType => $resource) {
+            $this->assertSame($resource, $entityTypes[$entityType] ?? null, $entityType);
+        }
     }
 
     private function getProperty(object $object, string $name): mixed

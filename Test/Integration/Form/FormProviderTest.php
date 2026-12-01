@@ -3,13 +3,15 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Integration\Form;
 
-use Loki\AdminComponents\Form\Fieldset\Fieldset;
 use Loki\AdminComponents\Ui\Button\Button;
 use Magento\Backend\Model\Session;
 use Magento\Framework\AuthorizationInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yireo\EmailTester2\Form\Field\FieldType\CreditmemoSelect;
+use Yireo\EmailTester2\Form\Field\FieldType\InvoiceSelect;
+use Yireo\EmailTester2\Form\Field\FieldType\ShipmentSelect;
 use Yireo\EmailTester2\Form\FormProvider;
 
 /**
@@ -46,6 +48,29 @@ class FormProviderTest extends TestCase
             'only send' => [['Yireo_EmailTester2::send'], ['send']],
             'no resources' => [[], []],
         ];
+    }
+
+    public function testDocumentsFieldsetUsesOptionalSalesDocumentPickers(): void
+    {
+        $expectedTypes = [
+            'shipment_id' => ShipmentSelect::class,
+            'invoice_id' => InvoiceSelect::class,
+            'creditmemo_id' => CreditmemoSelect::class,
+        ];
+        $actualTypes = [];
+
+        foreach ($this->createFormProvider([])->getForm()->getFieldsets() as $fieldset) {
+            if ($fieldset->getCode() !== 'documents') {
+                continue;
+            }
+
+            foreach ($fieldset->getFields() as $field) {
+                $this->assertFalse($field->isRequired(), $field->getCode());
+                $actualTypes[$field->getCode()] = $field->getFieldType()::class;
+            }
+        }
+
+        $this->assertSame($expectedTypes, $actualTypes);
     }
 
     #[DataProvider('aclDataProvider')]
