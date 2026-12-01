@@ -4,11 +4,18 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Test\Integration\Model;
 
 use Magento\Catalog\Test\Fixture\Product;
+use Magento\Checkout\Test\Fixture\PlaceOrder;
+use Magento\Checkout\Test\Fixture\SetBillingAddress;
+use Magento\Checkout\Test\Fixture\SetDeliveryMethod;
+use Magento\Checkout\Test\Fixture\SetGuestEmail;
+use Magento\Checkout\Test\Fixture\SetPaymentMethod;
+use Magento\Checkout\Test\Fixture\SetShippingAddress;
+use Magento\Quote\Test\Fixture\AddProductToCart;
+use Magento\Quote\Test\Fixture\GuestCart;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
 use Magento\Sales\Model\Order;
 use Magento\Sales\Model\Order\Shipment\TrackFactory;
 use Magento\Sales\Model\Order\ShipmentFactory;
-use Magento\Sales\Test\Fixture\PlaceOrderWithCustomerOrGuest;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
@@ -22,16 +29,22 @@ use Yireo\EmailTester2\Model\Mailer\VariableBuilder;
 #[AppArea('frontend')]
 #[DbIsolation(true)]
 #[DataFixture(Product::class, as: 'product')]
-#[DataFixture(
-    PlaceOrderWithCustomerOrGuest::class,
-    ['customer_is_guest' => true, 'items' => [['sku' => '$product.sku$', 'qty' => 2]]],
-    'order'
-)]
-#[DataFixture(
-    PlaceOrderWithCustomerOrGuest::class,
-    ['customer_is_guest' => true, 'items' => [['sku' => '$product.sku$']]],
-    'other_order'
-)]
+#[DataFixture(GuestCart::class, as: 'cart')]
+#[DataFixture(AddProductToCart::class, ['cart_id' => '$cart.id$', 'product_id' => '$product.id$', 'qty' => 2])]
+#[DataFixture(SetBillingAddress::class, ['cart_id' => '$cart.id$'])]
+#[DataFixture(SetShippingAddress::class, ['cart_id' => '$cart.id$'])]
+#[DataFixture(SetGuestEmail::class, ['cart_id' => '$cart.id$'])]
+#[DataFixture(SetDeliveryMethod::class, ['cart_id' => '$cart.id$'])]
+#[DataFixture(SetPaymentMethod::class, ['cart_id' => '$cart.id$'])]
+#[DataFixture(PlaceOrder::class, ['cart_id' => '$cart.id$'], 'order')]
+#[DataFixture(GuestCart::class, as: 'other_cart')]
+#[DataFixture(AddProductToCart::class, ['cart_id' => '$other_cart.id$', 'product_id' => '$product.id$', 'qty' => 1])]
+#[DataFixture(SetBillingAddress::class, ['cart_id' => '$other_cart.id$'])]
+#[DataFixture(SetShippingAddress::class, ['cart_id' => '$other_cart.id$'])]
+#[DataFixture(SetGuestEmail::class, ['cart_id' => '$other_cart.id$'])]
+#[DataFixture(SetDeliveryMethod::class, ['cart_id' => '$other_cart.id$'])]
+#[DataFixture(SetPaymentMethod::class, ['cart_id' => '$other_cart.id$'])]
+#[DataFixture(PlaceOrder::class, ['cart_id' => '$other_cart.id$'], 'other_order')]
 class ShipmentEmailTest extends TestCase
 {
     private const TEMPLATE = 'sales_email_shipment_template';
