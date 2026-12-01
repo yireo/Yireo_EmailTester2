@@ -51,6 +51,7 @@ export type Fixtures = {
     customerId: string;
     productId: string;
     orderId: string;
+    sku: string;
 };
 
 const address = {
@@ -138,29 +139,35 @@ export async function createFixtures(browser: Browser, theme: string): Promise<F
             password: 'P@ssw0rd1234x',
         });
 
-        const cartId = await rest(page, 'guest-carts');
-        await rest(page, `guest-carts/${cartId}/items`, {cartItem: {sku, qty: 1, quote_id: cartId}});
-        await rest(page, `guest-carts/${cartId}/shipping-information`, {
-            addressInformation: {
-                shipping_address: address,
-                billing_address: address,
-                shipping_carrier_code: 'flatrate',
-                shipping_method_code: 'flatrate',
-            },
-        });
-        const orderId = await rest(page, `guest-carts/${cartId}/payment-information`, {
-            email: address.email,
-            paymentMethod: {method: 'checkmo'},
-            billingAddress: address,
-        });
+        const orderId = await placeGuestOrder(page, sku);
 
-        const fixtures = {customerId: String(customer.id), productId, orderId: String(orderId)};
+        const fixtures = {customerId: String(customer.id), productId, orderId, sku};
         await configure(page, theme, {config: defaultIds(fixtures)});
 
         return fixtures;
     } finally {
         await context.close();
     }
+}
+
+export async function placeGuestOrder(page: Page, sku: string): Promise<string> {
+    const cartId = await rest(page, 'guest-carts');
+    await rest(page, `guest-carts/${cartId}/items`, {cartItem: {sku, qty: 1, quote_id: cartId}});
+    await rest(page, `guest-carts/${cartId}/shipping-information`, {
+        addressInformation: {
+            shipping_address: address,
+            billing_address: address,
+            shipping_carrier_code: 'flatrate',
+            shipping_method_code: 'flatrate',
+        },
+    });
+    const orderId = await rest(page, `guest-carts/${cartId}/payment-information`, {
+        email: address.email,
+        paymentMethod: {method: 'checkmo'},
+        billingAddress: address,
+    });
+
+    return String(orderId);
 }
 
 export function defaultIds(fixtures: Fixtures): Record<string, string> {
