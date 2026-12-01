@@ -168,6 +168,19 @@ export function defineEmailTesterTests(theme: string) {
         await expect(field(page, 'mail_to')).toHaveValue('other-recipient@example.com');
     });
 
+    test('keeps the admin logged in after sending the email', async function ({page}) {
+        await openForm(page);
+        const result = await clickSend(page);
+
+        await expect(result.getByText('Message sent to ' + RECIPIENT)).toBeVisible();
+        await expect(result.locator('#username'), 'Login form after sending').toHaveCount(0);
+        await expect(result.locator('h1.page-title')).toContainText('Yireo EmailTester');
+
+        await page.goto(adminPath() + '/admin/dashboard/');
+        await expect(page.locator('#username'), 'Login form after sending').toHaveCount(0);
+        await expect(page.locator('h1.page-title')).toContainText('Dashboard');
+    });
+
     test('rejects a sender that is not configured for the store', async function ({page}) {
         await openForm(page);
         await fillField(page, 'mail_from', 'ceo@attacker.example');
