@@ -21,6 +21,7 @@
                 template="Loki_AdminComponents::form.phtml">
                 <arguments>
                     <argument name="provider" xsi:type="string">Yireo\EmailTester2\Form\FormProvider</argument>
+                    <argument name="acl_resource" xsi:type="string">Yireo_EmailTester2::index</argument>
                     <!--
                     <argument name="fieldsets" xsi:type="array">
                         <item name="base" xsi:type="array">

@@ -42,6 +42,16 @@ class IndexTest extends AbstractBackendController
         $this->analyseDatabaseStatistics(['select' => 100]);
     }
 
+    /**
+     * @magentoConfigFixture current_store emailtester2/settings/default_email form-recipient@example.com
+     */
+    public function testFormIsPrefilledWithItemData()
+    {
+        $this->dispatch($this->uri);
+
+        $this->assertStringContainsString('form-recipient@example.com', (string)$this->getResponse()->getBody());
+    }
+
     public function testAnonymousRequestIsForwardedToLogin()
     {
         $this->_auth->logout();
