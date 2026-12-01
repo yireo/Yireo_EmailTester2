@@ -19,6 +19,7 @@ use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\Data\ShipmentInterface;
 use Magento\Sales\Api\Data\ShipmentItemInterfaceFactory;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
+use Magento\Sales\Api\ShipmentTrackRepositoryInterface;
 use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
 
 class Shipment implements VariablesInterface
@@ -37,6 +38,11 @@ class Shipment implements VariablesInterface
      * @var ShipmentRepositoryInterface
      */
     private $shipmentRepository;
+
+    /**
+     * @var ShipmentTrackRepositoryInterface
+     */
+    private $shipmentTrackRepository;
 
     /**
      * @var SearchCriteriaBuilderFactory
@@ -60,6 +66,7 @@ class Shipment implements VariablesInterface
 
     /**
      * @param ShipmentRepositoryInterface $shipmentRepository
+     * @param ShipmentTrackRepositoryInterface $shipmentTrackRepository
      * @param ShipmentItemInterfaceFactory $shipmentItemFactory
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SortOrderBuilder $sortOrderBuilder
@@ -67,12 +74,14 @@ class Shipment implements VariablesInterface
      */
     public function __construct(
         ShipmentRepositoryInterface $shipmentRepository,
+        ShipmentTrackRepositoryInterface $shipmentTrackRepository,
         ShipmentItemInterfaceFactory $shipmentItemFactory,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
         SortOrderBuilder $sortOrderBuilder,
         PhraseFactory $phraseFactory
     ) {
         $this->shipmentRepository = $shipmentRepository;
+        $this->shipmentTrackRepository = $shipmentTrackRepository;
         $this->shipmentItemFactory = $shipmentItemFactory;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->sortOrderBuilder = $sortOrderBuilder;
@@ -110,23 +119,12 @@ class Shipment implements VariablesInterface
         }
 
         try {
-            $shipments = $this->getOrderShipments();
+            $shipment = $this->getNewestTrackedShipment() ?? $this->getNewestShipment();
         } catch (Exception $e) {
             return $this->createDummyShipment();
         }
 
-        foreach ($shipments as $shipment) {
-            if (!empty($shipment->getTracks())) {
-                return $shipment;
-            }
-        }
-
-        $shipment = reset($shipments);
-        if ($shipment instanceof ShipmentInterface) {
-            return $shipment;
-        }
-
-        return $this->createDummyShipment();
+        return $shipment ?? $this->createDummyShipment();
     }
 
     /**
@@ -152,20 +150,56 @@ class Shipment implements VariablesInterface
     }
 
     /**
-     * @return ShipmentInterface[]
+     * @return ShipmentInterface|null
      */
-    private function getOrderShipments(): array
+    private function getNewestTrackedShipment(): ?ShipmentInterface
     {
-        $this->sortOrderBuilder->setField('created_at');
-        $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
-        $sortOrder = $this->sortOrderBuilder->create();
-
         $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
         $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-        $searchCriteriaBuilder->addSortOrder($sortOrder);
-        $searchCriteria = $searchCriteriaBuilder->create();
+        $tracks = $this->shipmentTrackRepository->getList($searchCriteriaBuilder->create())->getItems();
 
-        return $this->shipmentRepository->getList($searchCriteria)->getItems();
+        $shipmentIds = [];
+        foreach ($tracks as $track) {
+            $shipmentIds[] = (int)$track->getParentId();
+        }
+
+        $shipmentIds = array_values(array_unique(array_filter($shipmentIds)));
+        if (empty($shipmentIds)) {
+            return null;
+        }
+
+        return $this->getNewestShipment($shipmentIds);
+    }
+
+    /**
+     * @param int[] $shipmentIds
+     * @return ShipmentInterface|null
+     */
+    private function getNewestShipment(array $shipmentIds = []): ?ShipmentInterface
+    {
+        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
+        $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
+        if (!empty($shipmentIds)) {
+            $searchCriteriaBuilder->addFilter('entity_id', $shipmentIds, 'in');
+        }
+
+        foreach (['created_at', 'entity_id'] as $field) {
+            $this->sortOrderBuilder->setField($field);
+            $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
+            $searchCriteriaBuilder->addSortOrder($this->sortOrderBuilder->create());
+        }
+
+        $searchCriteria = $searchCriteriaBuilder->create();
+        $searchCriteria->setCurrentPage(1);
+        $searchCriteria->setPageSize(1);
+        $shipments = $this->shipmentRepository->getList($searchCriteria)->getItems();
+
+        $shipment = reset($shipments);
+        if ($shipment instanceof ShipmentInterface) {
+            return $shipment;
+        }
+
+        return null;
     }
 
     /**

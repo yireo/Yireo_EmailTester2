@@ -14,7 +14,6 @@ namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Magento\Framework\Api\SearchCriteriaInterface;
-use Magento\Framework\Api\SortOrder;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\PhraseFactory;
@@ -23,7 +22,9 @@ use Magento\Sales\Api\Data\ShipmentInterface;
 use Magento\Sales\Api\Data\ShipmentItemInterfaceFactory;
 use Magento\Sales\Api\Data\ShipmentSearchResultInterface;
 use Magento\Sales\Api\Data\ShipmentTrackInterface;
+use Magento\Sales\Api\Data\ShipmentTrackSearchResultInterface;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
+use Magento\Sales\Api\ShipmentTrackRepositoryInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +32,8 @@ use Yireo\EmailTester2\Model\Mailer\Variable\Shipment;
 
 class ShipmentTest extends TestCase
 {
+    use ExpectsNewestFirstSorting;
+
     #[DataProvider('selectedShipmentCases')]
     public function testSelectedShipmentIsUsedOnlyWhenItBelongsToTheOrder(?int $selectedOrderId): void
     {
@@ -50,9 +53,8 @@ class ShipmentTest extends TestCase
             $target = $this->createTarget($repository);
             $expected = $selectedShipment;
         } else {
-            $newest = $this->createShipment(44, 1);
-            $expected = $this->createShipment(43, 1, true);
-            $target = $this->createAutoPickTarget($repository, [44 => $newest, 43 => $expected]);
+            $expected = $this->createShipment(43, 1);
+            $target = $this->createAutoPickTarget($repository, [43 => $expected], [43], [43]);
         }
 
         $target->setShipmentId(42);
@@ -72,61 +74,149 @@ class ShipmentTest extends TestCase
     }
 
     #[DataProvider('automaticShipmentCases')]
-    public function testAutomaticallyPicksNewestShipmentWithTracksOrNewestOverall(bool $hasTracks): void
+    public function testAutomaticallyPicksNewestTrackedShipmentOrNewestOverall(array $trackParentIds, ?array $expectedIds): void
     {
-        $newest = $this->createShipment(44, 1);
-        $previous = $this->createShipment(43, 1, $hasTracks);
-        $oldest = $this->createShipment(42, 1, $hasTracks);
+        $picked = $this->createShipment(43, 1);
         $repository = $this->createMock(ShipmentRepositoryInterface::class);
         $repository->expects($this->never())->method('get');
-        $target = $this->createAutoPickTarget($repository, [44 => $newest, 43 => $previous, 42 => $oldest]);
+        $target = $this->createAutoPickTarget($repository, [43 => $picked], $trackParentIds, $expectedIds);
 
         $variables = $target->getVariables();
 
-        $this->assertSame($hasTracks ? $previous : $newest, $variables['shipment']);
-        $this->assertSame($hasTracks ? 43 : 44, $variables['shipment_id']);
+        $this->assertSame($picked, $variables['shipment']);
+        $this->assertSame(43, $variables['shipment_id']);
     }
 
     public static function automaticShipmentCases(): array
     {
         return [
-            'newest shipment with tracks' => [true],
-            'no shipment has tracks' => [false],
+            'shipments with tracks' => [['43', '42', '43'], [43, 42]],
+            'no shipment has tracks' => [[], null],
         ];
     }
 
-    private function createAutoPickTarget(ShipmentRepositoryInterface&MockObject $repository, array $items): Shipment
+    public function testFallsBackToNewestShipmentWhenTrackedShipmentsAreNotFound(): void
     {
-        $sortOrder = new SortOrder();
-        $sortOrderBuilder = $this->createMock(SortOrderBuilder::class);
-        $sortOrderBuilder->expects($this->once())->method('setField')->with('created_at')->willReturnSelf();
-        $sortOrderBuilder->expects($this->once())->method('setDirection')->with(SortOrder::SORT_DESC)->willReturnSelf();
-        $sortOrderBuilder->method('create')->willReturn($sortOrder);
+        $newest = $this->createShipment(44, 1);
+        $trackedResult = $this->createStub(ShipmentSearchResultInterface::class);
+        $trackedResult->method('getItems')->willReturn([]);
+        $newestResult = $this->createStub(ShipmentSearchResultInterface::class);
+        $newestResult->method('getItems')->willReturn([44 => $newest]);
 
-        $criteria = $this->createStub(SearchCriteriaInterface::class);
+        $repository = $this->createMock(ShipmentRepositoryInterface::class);
+        $repository->expects($this->exactly(2))->method('getList')
+            ->willReturnOnConsecutiveCalls($trackedResult, $newestResult);
+        $repository->expects($this->never())->method('create');
+
+        $criteriaBuilder = $this->createStub(SearchCriteriaBuilder::class);
+        $criteriaBuilder->method('create')->willReturn($this->createStub(SearchCriteriaInterface::class));
+
+        $target = $this->createTarget(
+            $repository,
+            $criteriaBuilder,
+            null,
+            $this->createTrackRepository([43])
+        );
+
+        $this->assertSame($newest, $target->getVariables()['shipment']);
+    }
+
+    private function createAutoPickTarget(
+        ShipmentRepositoryInterface&MockObject $repository,
+        array $items,
+        array $trackParentIds,
+        ?array $expectedIds
+    ): Shipment {
+        $sortOrderBuilder = $this->createMock(SortOrderBuilder::class);
+
+        $trackCriteria = $this->createStub(SearchCriteriaInterface::class);
+        $trackCriteriaBuilder = $this->createMock(SearchCriteriaBuilder::class);
+        $trackCriteriaBuilder->expects($this->once())->method('addFilter')->with('order_id', 1)->willReturnSelf();
+        $trackCriteriaBuilder->method('create')->willReturn($trackCriteria);
+
+        $expectedFilters = [['order_id', 1, 'eq']];
+        if ($expectedIds !== null) {
+            $expectedFilters[] = ['entity_id', $expectedIds, 'in'];
+        }
+
+        $filters = [];
+        $criteria = $this->createMock(SearchCriteriaInterface::class);
+        $criteria->expects($this->once())->method('setCurrentPage')->with(1);
+        $criteria->expects($this->once())->method('setPageSize')->with(1);
         $criteriaBuilder = $this->createMock(SearchCriteriaBuilder::class);
-        $criteriaBuilder->expects($this->once())->method('addFilter')->with('order_id', 1)->willReturnSelf();
-        $criteriaBuilder->expects($this->once())->method('addSortOrder')->with($sortOrder)->willReturnSelf();
-        $criteriaBuilder->method('create')->willReturn($criteria);
+        $criteriaBuilder->method('addFilter')
+            ->willReturnCallback(function ($field, $value, $condition = 'eq') use (&$filters, $criteriaBuilder) {
+                $filters[] = [$field, $value, $condition];
+                return $criteriaBuilder;
+            });
+        $criteriaBuilder->method('create')->willReturnCallback(function () use (&$filters, $expectedFilters, $criteria) {
+            $this->assertSame($expectedFilters, $filters);
+            return $criteria;
+        });
+        $this->expectNewestFirstSorting($sortOrderBuilder, $criteriaBuilder);
 
         $searchResult = $this->createStub(ShipmentSearchResultInterface::class);
         $searchResult->method('getItems')->willReturn($items);
         $repository->expects($this->once())->method('getList')->with($criteria)->willReturn($searchResult);
         $repository->expects($this->never())->method('create');
 
-        return $this->createTarget($repository, $criteriaBuilder, $sortOrderBuilder);
+        $trackRepository = $this->createTrackRepository($trackParentIds, $trackCriteria);
+
+        $order = $this->createStub(OrderInterface::class);
+        $order->method('getEntityId')->willReturn(1);
+        $factory = $this->createStub(SearchCriteriaBuilderFactory::class);
+        $factory->method('create')->willReturnOnConsecutiveCalls($trackCriteriaBuilder, $criteriaBuilder);
+
+        $target = new Shipment(
+            $repository,
+            $trackRepository,
+            $this->createStub(ShipmentItemInterfaceFactory::class),
+            $factory,
+            $sortOrderBuilder,
+            $this->createStub(PhraseFactory::class)
+        );
+        $target->setOrder($order);
+
+        return $target;
+    }
+
+    private function createTrackRepository(
+        array $parentIds,
+        ?SearchCriteriaInterface $expectedCriteria = null
+    ): ShipmentTrackRepositoryInterface {
+        $tracks = [];
+        foreach ($parentIds as $parentId) {
+            $track = $this->createStub(ShipmentTrackInterface::class);
+            $track->method('getParentId')->willReturn($parentId);
+            $tracks[] = $track;
+        }
+
+        $trackResult = $this->createStub(ShipmentTrackSearchResultInterface::class);
+        $trackResult->method('getItems')->willReturn($tracks);
+
+        $trackRepository = $this->createMock(ShipmentTrackRepositoryInterface::class);
+        $getList = $trackRepository->expects($this->once())->method('getList');
+        if ($expectedCriteria !== null) {
+            $getList->with($expectedCriteria);
+        }
+
+        $getList->willReturn($trackResult);
+
+        return $trackRepository;
     }
 
     private function createTarget(
         ShipmentRepositoryInterface $repository,
         ?SearchCriteriaBuilder $criteriaBuilder = null,
-        ?SortOrderBuilder $sortOrderBuilder = null
+        ?SortOrderBuilder $sortOrderBuilder = null,
+        ?ShipmentTrackRepositoryInterface $trackRepository = null
     ): Shipment {
         $criteriaBuilder ??= $this->createStub(SearchCriteriaBuilder::class);
         $order = $this->createStub(OrderInterface::class);
         $order->method('getEntityId')->willReturn(1);
         $target = new Shipment(
             $repository,
+            $trackRepository ?? $this->createStub(ShipmentTrackRepositoryInterface::class),
             $this->createStub(ShipmentItemInterfaceFactory::class),
             $this->createSearchCriteriaBuilderFactory($criteriaBuilder),
             $sortOrderBuilder ?? $this->createStub(SortOrderBuilder::class),
@@ -137,12 +227,11 @@ class ShipmentTest extends TestCase
         return $target;
     }
 
-    private function createShipment(int $id, int $orderId, bool $hasTracks = false): ShipmentInterface
+    private function createShipment(int $id, int $orderId): ShipmentInterface
     {
         $shipment = $this->createStub(ShipmentInterface::class);
         $shipment->method('getEntityId')->willReturn($id);
         $shipment->method('getOrderId')->willReturn($orderId);
-        $shipment->method('getTracks')->willReturn($hasTracks ? [$this->createStub(ShipmentTrackInterface::class)] : []);
 
         return $shipment;
     }
@@ -167,8 +256,27 @@ class ShipmentTest extends TestCase
         });
     }
 
-    private function assertDummyShipmentIsCreated(callable $configureRepository): void
+    public function testGetVariablesCreatesDummyShipmentWhenTrackRepositoryFails(): void
     {
+        $trackRepository = $this->createStub(ShipmentTrackRepositoryInterface::class);
+        $trackRepository->method('getList')->willThrowException(new \RuntimeException('Database error'));
+
+        $this->assertDummyShipmentIsCreated(function (ShipmentRepositoryInterface&MockObject $repository): void {
+            $repository->expects($this->never())->method('getList');
+        }, $trackRepository);
+    }
+
+    private function assertDummyShipmentIsCreated(
+        callable $configureRepository,
+        ?ShipmentTrackRepositoryInterface $trackRepository = null
+    ): void {
+        if ($trackRepository === null) {
+            $trackResult = $this->createStub(ShipmentTrackSearchResultInterface::class);
+            $trackResult->method('getItems')->willReturn([]);
+            $trackRepository = $this->createStub(ShipmentTrackRepositoryInterface::class);
+            $trackRepository->method('getList')->willReturn($trackResult);
+        }
+
         $orderItem = $this->createStub(\Magento\Sales\Model\Order\Item::class);
         $orderItem->method('getData')->willReturn(['sku' => 'simple']);
         $orderItem->method('getId')->willReturn(5);
@@ -200,6 +308,7 @@ class ShipmentTest extends TestCase
 
         $target = new Shipment(
             $shipmentRepository,
+            $trackRepository,
             $shipmentItemFactory,
             $this->createSearchCriteriaBuilderFactory($searchCriteriaBuilder),
             $this->createStub(SortOrderBuilder::class),

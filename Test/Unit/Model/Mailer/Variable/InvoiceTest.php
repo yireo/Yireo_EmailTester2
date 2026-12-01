@@ -6,7 +6,6 @@ namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Magento\Framework\Api\SearchCriteriaInterface;
-use Magento\Framework\Api\SortOrder;
 use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Phrase;
@@ -22,6 +21,8 @@ use Yireo\EmailTester2\Model\Mailer\Variable\Invoice;
 
 class InvoiceTest extends TestCase
 {
+    use ExpectsNewestFirstSorting;
+
     public function testGetVariablesReturnsExistingInvoiceKeyedByEntityId(): void
     {
         $invoice = $this->createStub(InvoiceInterface::class);
@@ -113,11 +114,7 @@ class InvoiceTest extends TestCase
             $invoiceRepository->expects($this->once())->method('getList')->with($criteria)->willReturn($searchResult);
             $searchCriteriaBuilder->expects($this->once())->method('addFilter')->with('order_id', $orderId);
             $searchCriteriaBuilder->method('create')->willReturn($criteria);
-            $sortOrderBuilder->expects($this->once())->method('setField')->with('created_at');
-            $sortOrderBuilder->expects($this->once())->method('setDirection')->with(SortOrder::SORT_DESC);
-            $sortOrder = new SortOrder();
-            $sortOrderBuilder->method('create')->willReturn($sortOrder);
-            $searchCriteriaBuilder->expects($this->once())->method('addSortOrder')->with($sortOrder);
+            $this->expectNewestFirstSorting($sortOrderBuilder, $searchCriteriaBuilder);
         }
 
         $searchCriteriaBuilderFactory = $this->createStub(SearchCriteriaBuilderFactory::class);

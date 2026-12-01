@@ -104,13 +104,14 @@ class Invoice implements VariablesInterface
             return $selectedInvoice;
         }
 
-        $this->sortOrderBuilder->setField('created_at');
-        $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
-        $sortOrder = $this->sortOrderBuilder->create();
-
         $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
         $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-        $searchCriteriaBuilder->addSortOrder($sortOrder);
+        foreach (['created_at', 'entity_id'] as $field) {
+            $this->sortOrderBuilder->setField($field);
+            $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
+            $searchCriteriaBuilder->addSortOrder($this->sortOrderBuilder->create());
+        }
+
         $searchCriteria = $searchCriteriaBuilder->create();
         $searchCriteria->setCurrentPage(1);
         $searchCriteria->setPageSize(1);
