@@ -6,6 +6,7 @@ namespace Yireo\EmailTester2\Test\Integration\Model\Mailer\Variable;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Yireo\EmailTester2\Model\Mailer\Variable\Order;
@@ -86,7 +87,8 @@ class OrderTest extends TestCase
         $objectManager = Bootstrap::getObjectManager();
         $product = $objectManager->get(ProductRepositoryInterface::class)->get('simple');
         $fixtureOrder = $this->getFixtureOrder();
-        $fixtureOrder->setIsVirtual(1)->save();
+        $fixtureOrder->setIsVirtual(1);
+        Bootstrap::getObjectManager()->get(OrderRepositoryInterface::class)->save($fixtureOrder);
 
         $target = $objectManager->create(Order::class);
         $target->setOrderId((int)$fixtureOrder->getEntityId());
@@ -117,7 +119,8 @@ class OrderTest extends TestCase
     public function testVirtualOrderWithoutSelectedProductKeepsItsVirtualFlag()
     {
         $fixtureOrder = $this->getFixtureOrder();
-        $fixtureOrder->setIsVirtual(1)->save();
+        $fixtureOrder->setIsVirtual(1);
+        Bootstrap::getObjectManager()->get(OrderRepositoryInterface::class)->save($fixtureOrder);
 
         $target = Bootstrap::getObjectManager()->create(Order::class);
         $target->setOrderId((int)$fixtureOrder->getEntityId());
