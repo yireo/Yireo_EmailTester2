@@ -34,6 +34,7 @@ class FormProviderTest extends TestCase
             'customer' => ['customer_id'],
             'product' => ['product_id'],
             'order' => ['order_id'],
+            'documents' => ['shipment_id', 'invoice_id', 'creditmemo_id'],
         ], $fields);
     }
 

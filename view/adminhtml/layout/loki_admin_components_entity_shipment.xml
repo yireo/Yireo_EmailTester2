@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="loki_admin_components.entity_select">
+            <arguments>
+                <argument name="entity_type" xsi:type="string">shipment</argument>
+                <argument name="namespace" xsi:type="string">loki_admin_components_entity_shipment</argument>
+                <argument name="acl_resource" xsi:type="string">Magento_Sales::shipment</argument>
+                <argument name="provider" xsi:type="string">Magento\Sales\Model\ResourceModel\Order\Shipment\Grid\Collection</argument>
+                <argument name="searchable_fields" xsi:type="array">
+                    <item name="increment_id" xsi:type="string">main_table.increment_id</item>
+                    <item name="order_increment_id" xsi:type="string">main_table.order_increment_id</item>
+                    <item name="billing_name" xsi:type="string">main_table.billing_name</item>
+                </argument>
+                <argument name="hidden_columns" xsi:type="array">
+                    <item name="id_field_name" xsi:type="string">id_field_name</item>
+                </argument>
+            </arguments>
+        </referenceBlock>
+    </body>
+</page>

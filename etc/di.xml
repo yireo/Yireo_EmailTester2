@@ -66,4 +66,14 @@
             <argument name="state" xsi:type="object">Magento\Framework\App\State\Proxy</argument>
         </arguments>
     </type>
+
+    <type name="Loki\AdminComponents\Form\Field\FieldTypeProvider">
+        <arguments>
+            <argument name="fieldTypes" xsi:type="array">
+                <item name="shipment_select" xsi:type="object">Yireo\EmailTester2\Form\Field\FieldType\ShipmentSelect</item>
+                <item name="invoice_select" xsi:type="object">Yireo\EmailTester2\Form\Field\FieldType\InvoiceSelect</item>
+                <item name="creditmemo_select" xsi:type="object">Yireo\EmailTester2\Form\Field\FieldType\CreditmemoSelect</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

@@ -112,6 +112,33 @@ class FormProvider implements FormProviderInterface, ItemProviderInterface
                             fieldType: 'order_select',
                         )
                     )
+            )
+            ->addFieldset(
+                $this->formBuilder->createFieldset('documents', 'Sales Documents (optional)')
+                    ->addField(
+                        $this->formBuilder->createField(
+                            name: 'shipment_id',
+                            label: 'Shipment',
+                            required: false,
+                            fieldType: 'shipment_select',
+                        )
+                    )
+                    ->addField(
+                        $this->formBuilder->createField(
+                            name: 'invoice_id',
+                            label: 'Invoice',
+                            required: false,
+                            fieldType: 'invoice_select',
+                        )
+                    )
+                    ->addField(
+                        $this->formBuilder->createField(
+                            name: 'creditmemo_id',
+                            label: 'Credit Memo',
+                            required: false,
+                            fieldType: 'creditmemo_select',
+                        )
+                    )
             );
     }
 

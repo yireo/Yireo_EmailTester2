@@ -78,6 +78,13 @@ $sendUrl = $block->getUrl('*/*/send');
                 return false;
             }
 
+            const optionalFields = ['shipment_id', 'invoice_id', 'creditmemo_id'];
+            for (const key of optionalFields) {
+                if (this.item[key]) {
+                    values[key] = this.item[key];
+                }
+            }
+
             return values;
         }
     });

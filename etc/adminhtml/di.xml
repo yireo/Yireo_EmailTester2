@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Loki\AdminComponents\Controller\Adminhtml\Index\Entity">
+        <arguments>
+            <argument name="entityTypes" xsi:type="array">
+                <item name="shipment" xsi:type="string">Magento_Sales::shipment</item>
+                <item name="invoice" xsi:type="string">Magento_Sales::sales_invoice</item>
+                <item name="creditmemo" xsi:type="string">Magento_Sales::sales_creditmemo</item>
+            </argument>
+        </arguments>
+    </type>
+</config>
