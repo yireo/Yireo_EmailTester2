@@ -119,6 +119,9 @@ class Customer implements VariablesInterface
     public function getVariable() : CustomerSecure
     {
         $customer = $this->getCustomer();
+        if ($customer === null && $this->isGuestOrder()) {
+            return $this->getGuestCustomer();
+        }
 
         // Load the first customer instead
         if (empty($customer) || !$customer->getId() > 0) {
@@ -191,6 +194,32 @@ class Customer implements VariablesInterface
     public function setOrder(OrderInterface $order)
     {
         $this->order = $order;
+    }
+
+    private function isGuestOrder(): bool
+    {
+        return $this->customerId === 0
+            && $this->order instanceof OrderInterface
+            && (string)$this->order->getCustomerEmail() !== '';
+    }
+
+    private function getGuestCustomer(): CustomerSecure
+    {
+        $firstname = (string)$this->order->getCustomerFirstname();
+        $lastname = (string)$this->order->getCustomerLastname();
+        $name = trim($firstname . ' ' . $lastname, " \t\n\r\0\x0B");
+
+        $customerSecure = $this->customerSecureFactory->create();
+        $customerSecure->addData([
+            'firstname' => $firstname,
+            'lastname' => $lastname,
+            'email' => (string)$this->order->getCustomerEmail(),
+            'store_id' => $this->order->getStoreId(),
+        ]);
+        $customerSecure->setData('name', $name !== '' ? $name : (string)$this->order->getCustomerEmail());
+        $customerSecure->setData('rp_token', self::DUMMY_RP_TOKEN);
+
+        return $customerSecure;
     }
 
     /**

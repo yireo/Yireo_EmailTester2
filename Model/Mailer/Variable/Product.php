@@ -17,6 +17,7 @@ use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\PhraseFactory;
+use Magento\Sales\Api\Data\OrderInterface;
 use Yireo\EmailTester2\Model\Mailer\VariableInterface;
 
 class Product implements VariableInterface
@@ -30,6 +31,11 @@ class Product implements VariableInterface
      * @var int
      */
     private $storeId;
+
+    /**
+     * @var OrderInterface|null
+     */
+    private $order = null;
 
     /**
      * @var ProductRepositoryInterface
@@ -74,6 +80,10 @@ class Product implements VariableInterface
             throw new LocalizedException(__('Product with ID %1 does not exist', $this->productId));
         }
 
+        if ($product === false && empty($this->productId)) {
+            $product = $this->getProductFromOrder();
+        }
+
         // Load the first product instead
         if ($product === false) {
             $this->searchCriteriaBuilder->setPageSize(1);
@@ -106,7 +116,7 @@ class Product implements VariableInterface
         }
 
         try {
-            $product = $this->productRepository->getById($this->productId, false, $this->storeId);
+            $product = $this->productRepository->getById($productId, false, $this->storeId);
         } catch (NoSuchEntityException $exception) {
             return false;
         }
@@ -118,9 +128,34 @@ class Product implements VariableInterface
         return $product;
     }
 
+    public function setOrder(OrderInterface $order)
+    {
+        $this->order = $order;
+    }
+
     /**
-     * @param int $productId
+     * @return false|ProductInterface
      */
+    private function getProductFromOrder()
+    {
+        if (!$this->order instanceof OrderInterface) {
+            return false;
+        }
+
+        foreach ((array)$this->order->getItems() as $item) {
+            if ($item->getParentItemId()) {
+                continue;
+            }
+
+            $product = $this->getProductById((int)$item->getProductId());
+            if ($product !== false) {
+                return $product;
+            }
+        }
+
+        return false;
+    }
+
     public function setProductId(int $productId)
     {
         $this->productId = $productId;
