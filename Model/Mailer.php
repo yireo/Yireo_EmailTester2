@@ -488,7 +488,7 @@ class Mailer extends DataObject
     private function getTemplateVariables(): array
     {
         $template = $this->getTemplate();
-        $variables = $this->buildVariables();
+        $variables = $this->buildVariables($template);
         $variables['subject'] = $template->getSubject();
 
         if ($this->matchTemplate($template, 'checkout_payment_failed_template')) {
@@ -636,15 +636,16 @@ class Mailer extends DataObject
     /**
      * Collect all variables to insert into the email template
      *
+     * @param TemplateInterface $template
      * @return array
      */
-    private function buildVariables(): array
+    private function buildVariables(TemplateInterface $template): array
     {
         $this->appState->emulateAreaCode(
             Area::AREA_FRONTEND,
-            function () {
+            function () use ($template) {
                 $data = $this->getData();
-                $data['template_code'] = $this->getTemplateCode();
+                $data['template_code'] = $this->getTemplateCode($template);
                 $this->variableBuilder->setData($data);
             }
         );
@@ -653,11 +654,11 @@ class Mailer extends DataObject
     }
 
     /**
+     * @param TemplateInterface $template
      * @return string
      */
-    private function getTemplateCode(): string
+    private function getTemplateCode(TemplateInterface $template): string
     {
-        $template = $this->getTemplate();
         $origTemplateCode = (string)$template->getOrigTemplateCode();
         if ($origTemplateCode !== '') {
             return $origTemplateCode;
