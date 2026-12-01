@@ -26,6 +26,9 @@ class SendCommandTest extends TestCase
                 $this->assertSame(11, $data['customer_id']);
                 $this->assertSame(22, $data['product_id']);
                 $this->assertSame(33, $data['order_id']);
+                $this->assertSame(44, $data['shipment_id']);
+                $this->assertSame(55, $data['invoice_id']);
+                $this->assertSame(66, $data['creditmemo_id']);
                 $this->assertSame(0, $data['store_id']);
 
                 return true;
@@ -36,6 +39,9 @@ class SendCommandTest extends TestCase
             '--customer_id' => '11',
             '--product_id' => '22',
             '--order_id' => '33',
+            '--shipment_id' => '44',
+            '--invoice_id' => '55',
+            '--creditmemo_id' => '66',
         ]);
     }
 
@@ -53,6 +59,9 @@ class SendCommandTest extends TestCase
                 $this->assertSame(44, $data['customer_id']);
                 $this->assertSame(55, $data['product_id']);
                 $this->assertSame(66, $data['order_id']);
+                $this->assertSame(0, $data['shipment_id']);
+                $this->assertSame(0, $data['invoice_id']);
+                $this->assertSame(0, $data['creditmemo_id']);
 
                 return true;
             }));
