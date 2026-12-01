@@ -6,6 +6,7 @@ namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
 use Magento\Framework\Api\SearchCriteriaInterface;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Phrase;
 use Magento\Framework\PhraseFactory;
@@ -42,6 +43,7 @@ class InvoiceTest extends TestCase
         $target = new Invoice(
             $this->createStub(InvoiceRepositoryInterface::class),
             $this->createStub(SearchCriteriaBuilderFactory::class),
+            $this->createStub(SortOrderBuilder::class),
             $this->createPhraseFactory()
         );
 
@@ -68,7 +70,12 @@ class InvoiceTest extends TestCase
         $order = $this->createStub(OrderInterface::class);
         $order->method('getEntityId')->willReturn($orderId);
 
-        $target = new Invoice($invoiceRepository, $searchCriteriaBuilderFactory, $this->createPhraseFactory());
+        $target = new Invoice(
+            $invoiceRepository,
+            $searchCriteriaBuilderFactory,
+            $this->createStub(SortOrderBuilder::class),
+            $this->createPhraseFactory()
+        );
         $target->setOrder($order);
 
         return $target;

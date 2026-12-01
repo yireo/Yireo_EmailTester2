@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 
 use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Phrase;
@@ -66,7 +68,15 @@ class CreditmemoTest extends TestCase
         $order = $this->createMock(OrderInterface::class);
         $order->method('getEntityId')->willReturn(1);
 
-        $target = new Creditmemo($creditmemoRepository, $searchCriteriaBuilder, $phraseFactory);
+        $searchCriteriaBuilderFactory = $this->createStub(SearchCriteriaBuilderFactory::class);
+        $searchCriteriaBuilderFactory->method('create')->willReturn($searchCriteriaBuilder);
+
+        $target = new Creditmemo(
+            $creditmemoRepository,
+            $searchCriteriaBuilderFactory,
+            $this->createStub(SortOrderBuilder::class),
+            $phraseFactory
+        );
         $target->setOrder($order);
 
         return $target;

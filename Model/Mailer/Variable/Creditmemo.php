@@ -10,7 +10,10 @@
 
 namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
-use Magento\Framework\Api\SearchCriteriaBuilder;
+use Exception;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
+use Magento\Framework\Api\SortOrder;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\PhraseFactory;
@@ -27,14 +30,24 @@ class Creditmemo implements VariablesInterface
     private $order;
 
     /**
+     * @var int
+     */
+    private $creditmemoId = 0;
+
+    /**
      * @var CreditmemoRepositoryInterface
      */
     private $creditmemoRepository;
 
     /**
-     * @var SearchCriteriaBuilder
+     * @var SearchCriteriaBuilderFactory
      */
-    private $searchCriteriaBuilder;
+    private $searchCriteriaBuilderFactory;
+
+    /**
+     * @var SortOrderBuilder
+     */
+    private $sortOrderBuilder;
 
     /**
      * @var PhraseFactory
@@ -42,19 +55,20 @@ class Creditmemo implements VariablesInterface
     private $phraseFactory;
 
     /**
-     * Constructor.
-     *
      * @param CreditmemoRepositoryInterface $creditmemoRepository
-     * @param SearchCriteriaBuilder $searchCriteriaBuilder
+     * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
+     * @param SortOrderBuilder $sortOrderBuilder
      * @param PhraseFactory $phraseFactory
      */
     public function __construct(
         CreditmemoRepositoryInterface $creditmemoRepository,
-        SearchCriteriaBuilder $searchCriteriaBuilder,
+        SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
+        SortOrderBuilder $sortOrderBuilder,
         PhraseFactory $phraseFactory
     ) {
         $this->creditmemoRepository = $creditmemoRepository;
-        $this->searchCriteriaBuilder = $searchCriteriaBuilder;
+        $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
+        $this->sortOrderBuilder = $sortOrderBuilder;
         $this->phraseFactory = $phraseFactory;
     }
 
@@ -84,8 +98,19 @@ class Creditmemo implements VariablesInterface
             throw new NoSuchEntityException($phrase);
         }
 
-        $this->searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-        $searchCriteria = $this->searchCriteriaBuilder->create();
+        $selectedCreditmemo = $this->getSelectedCreditmemo();
+        if ($selectedCreditmemo instanceof CreditmemoInterface) {
+            return $selectedCreditmemo;
+        }
+
+        $this->sortOrderBuilder->setField('created_at');
+        $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
+        $sortOrder = $this->sortOrderBuilder->create();
+
+        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
+        $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
+        $searchCriteriaBuilder->addSortOrder($sortOrder);
+        $searchCriteria = $searchCriteriaBuilder->create();
         $searchCriteria->setCurrentPage(1);
         $searchCriteria->setPageSize(1);
         $searchResult = $this->creditmemoRepository->getList($searchCriteria);
@@ -98,6 +123,36 @@ class Creditmemo implements VariablesInterface
 
         $phrase = $this->phraseFactory->create(['text' => 'Could not find any creditmemo entity']);
         throw new NoSuchEntityException($phrase);
+    }
+
+    /**
+     * @return CreditmemoInterface|null
+     */
+    private function getSelectedCreditmemo(): ?CreditmemoInterface
+    {
+        if ($this->creditmemoId < 1) {
+            return null;
+        }
+
+        try {
+            $creditmemo = $this->creditmemoRepository->get($this->creditmemoId);
+        } catch (Exception $e) {
+            return null;
+        }
+
+        if ((int)$creditmemo->getOrderId() !== (int)$this->order->getEntityId()) {
+            return null;
+        }
+
+        return $creditmemo;
+    }
+
+    /**
+     * @param int $creditmemoId
+     */
+    public function setCreditmemoId(int $creditmemoId)
+    {
+        $this->creditmemoId = $creditmemoId;
     }
 
     /**

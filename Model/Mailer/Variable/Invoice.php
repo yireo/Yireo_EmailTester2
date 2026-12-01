@@ -11,7 +11,10 @@
 
 namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
+use Exception;
 use Magento\Framework\Api\SearchCriteriaBuilderFactory;
+use Magento\Framework\Api\SortOrder;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\PhraseFactory;
@@ -28,6 +31,11 @@ class Invoice implements VariablesInterface
     private $order;
 
     /**
+     * @var int
+     */
+    private $invoiceId = 0;
+
+    /**
      * @var InvoiceRepositoryInterface
      */
     private $invoiceRepository;
@@ -38,24 +46,30 @@ class Invoice implements VariablesInterface
     private $searchCriteriaBuilderFactory;
 
     /**
+     * @var SortOrderBuilder
+     */
+    private $sortOrderBuilder;
+
+    /**
      * @var PhraseFactory
      */
     private $phraseFactory;
 
     /**
-     * Shipment constructor.
-     *
      * @param InvoiceRepositoryInterface $invoiceRepository
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
+     * @param SortOrderBuilder $sortOrderBuilder
      * @param PhraseFactory $phraseFactory
      */
     public function __construct(
         InvoiceRepositoryInterface $invoiceRepository,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
+        SortOrderBuilder $sortOrderBuilder,
         PhraseFactory $phraseFactory
     ) {
         $this->invoiceRepository = $invoiceRepository;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
+        $this->sortOrderBuilder = $sortOrderBuilder;
         $this->phraseFactory = $phraseFactory;
     }
 
@@ -85,8 +99,18 @@ class Invoice implements VariablesInterface
             throw new NoSuchEntityException($phrase);
         }
 
+        $selectedInvoice = $this->getSelectedInvoice();
+        if ($selectedInvoice instanceof InvoiceInterface) {
+            return $selectedInvoice;
+        }
+
+        $this->sortOrderBuilder->setField('created_at');
+        $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
+        $sortOrder = $this->sortOrderBuilder->create();
+
         $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
         $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
+        $searchCriteriaBuilder->addSortOrder($sortOrder);
         $searchCriteria = $searchCriteriaBuilder->create();
         $searchCriteria->setCurrentPage(1);
         $searchCriteria->setPageSize(1);
@@ -99,6 +123,36 @@ class Invoice implements VariablesInterface
 
         $phrase = $this->phraseFactory->create(['text' => 'Could not find any invoice entity']);
         throw new NoSuchEntityException($phrase);
+    }
+
+    /**
+     * @return InvoiceInterface|null
+     */
+    private function getSelectedInvoice(): ?InvoiceInterface
+    {
+        if ($this->invoiceId < 1) {
+            return null;
+        }
+
+        try {
+            $invoice = $this->invoiceRepository->get($this->invoiceId);
+        } catch (Exception $e) {
+            return null;
+        }
+
+        if ((int)$invoice->getOrderId() !== (int)$this->order->getEntityId()) {
+            return null;
+        }
+
+        return $invoice;
+    }
+
+    /**
+     * @param int $invoiceId
+     */
+    public function setInvoiceId(int $invoiceId)
+    {
+        $this->invoiceId = $invoiceId;
     }
 
     /**

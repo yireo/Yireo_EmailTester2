@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 
 use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\PhraseFactory;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -49,7 +51,8 @@ class ShipmentTest extends TestCase
         $target = new Shipment(
             $shipmentRepository,
             $this->createMock(ShipmentItemInterfaceFactory::class),
-            $searchCriteriaBuilder,
+            $this->createSearchCriteriaBuilderFactory($searchCriteriaBuilder),
+            $this->createStub(SortOrderBuilder::class),
             $this->createMock(PhraseFactory::class)
         );
         $target->setOrder($order);
@@ -111,11 +114,20 @@ class ShipmentTest extends TestCase
         $target = new Shipment(
             $shipmentRepository,
             $shipmentItemFactory,
-            $searchCriteriaBuilder,
+            $this->createSearchCriteriaBuilderFactory($searchCriteriaBuilder),
+            $this->createStub(SortOrderBuilder::class),
             $this->createStub(PhraseFactory::class)
         );
         $target->setOrder($order);
 
         $this->assertSame($dummyShipment, $target->getVariables()['shipment']);
+    }
+
+    private function createSearchCriteriaBuilderFactory(SearchCriteriaBuilder $searchCriteriaBuilder): SearchCriteriaBuilderFactory
+    {
+        $searchCriteriaBuilderFactory = $this->createStub(SearchCriteriaBuilderFactory::class);
+        $searchCriteriaBuilderFactory->method('create')->willReturn($searchCriteriaBuilder);
+
+        return $searchCriteriaBuilderFactory;
     }
 }

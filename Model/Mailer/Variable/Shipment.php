@@ -10,12 +10,13 @@
 namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
 use Exception;
-use Magento\Framework\Api\SearchCriteriaBuilder;
+use Magento\Framework\Api\SearchCriteriaBuilderFactory;
+use Magento\Framework\Api\SortOrder;
+use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\PhraseFactory;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\Data\ShipmentInterface;
-use Magento\Sales\Api\Data\ShipmentItemCreationInterfaceFactory;
 use Magento\Sales\Api\Data\ShipmentItemInterfaceFactory;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
 use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
@@ -28,14 +29,24 @@ class Shipment implements VariablesInterface
     private $order;
 
     /**
+     * @var int
+     */
+    private $shipmentId = 0;
+
+    /**
      * @var ShipmentRepositoryInterface
      */
     private $shipmentRepository;
 
     /**
-     * @var SearchCriteriaBuilder
+     * @var SearchCriteriaBuilderFactory
      */
-    private $searchCriteriaBuilder;
+    private $searchCriteriaBuilderFactory;
+
+    /**
+     * @var SortOrderBuilder
+     */
+    private $sortOrderBuilder;
 
     /**
      * @var PhraseFactory
@@ -43,27 +54,28 @@ class Shipment implements VariablesInterface
     private $phraseFactory;
 
     /**
-     * @var ShipmentItemCreationInterfaceFactory
+     * @var ShipmentItemInterfaceFactory
      */
     private $shipmentItemFactory;
 
     /**
-     * Shipment constructor.
-     *
      * @param ShipmentRepositoryInterface $shipmentRepository
      * @param ShipmentItemInterfaceFactory $shipmentItemFactory
-     * @param SearchCriteriaBuilder $searchCriteriaBuilder
+     * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
+     * @param SortOrderBuilder $sortOrderBuilder
      * @param PhraseFactory $phraseFactory
      */
     public function __construct(
         ShipmentRepositoryInterface $shipmentRepository,
         ShipmentItemInterfaceFactory $shipmentItemFactory,
-        SearchCriteriaBuilder $searchCriteriaBuilder,
+        SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
+        SortOrderBuilder $sortOrderBuilder,
         PhraseFactory $phraseFactory
     ) {
         $this->shipmentRepository = $shipmentRepository;
         $this->shipmentItemFactory = $shipmentItemFactory;
-        $this->searchCriteriaBuilder = $searchCriteriaBuilder;
+        $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
+        $this->sortOrderBuilder = $sortOrderBuilder;
         $this->phraseFactory = $phraseFactory;
     }
 
@@ -92,21 +104,68 @@ class Shipment implements VariablesInterface
             throw new NoSuchEntityException($phrase);
         }
 
+        $selectedShipment = $this->getSelectedShipment();
+        if ($selectedShipment instanceof ShipmentInterface) {
+            return $selectedShipment;
+        }
+
         try {
-            $this->searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-            $searchCriteria = $this->searchCriteriaBuilder->create();
-            $searchCriteria->setCurrentPage(1);
-            $searchCriteria->setPageSize(1);
-            $shipments = $this->shipmentRepository->getList($searchCriteria)->getItems();
-
-            if ($shipments) {
-                return reset($shipments);
-            }
-
-            return $this->createDummyShipment();
+            $shipments = $this->getOrderShipments();
         } catch (Exception $e) {
             return $this->createDummyShipment();
         }
+
+        foreach ($shipments as $shipment) {
+            if (!empty($shipment->getTracks())) {
+                return $shipment;
+            }
+        }
+
+        $shipment = reset($shipments);
+        if ($shipment instanceof ShipmentInterface) {
+            return $shipment;
+        }
+
+        return $this->createDummyShipment();
+    }
+
+    /**
+     * @return ShipmentInterface|null
+     */
+    private function getSelectedShipment(): ?ShipmentInterface
+    {
+        if ($this->shipmentId < 1) {
+            return null;
+        }
+
+        try {
+            $shipment = $this->shipmentRepository->get($this->shipmentId);
+        } catch (Exception $e) {
+            return null;
+        }
+
+        if ((int)$shipment->getOrderId() !== (int)$this->order->getEntityId()) {
+            return null;
+        }
+
+        return $shipment;
+    }
+
+    /**
+     * @return ShipmentInterface[]
+     */
+    private function getOrderShipments(): array
+    {
+        $this->sortOrderBuilder->setField('created_at');
+        $this->sortOrderBuilder->setDirection(SortOrder::SORT_DESC);
+        $sortOrder = $this->sortOrderBuilder->create();
+
+        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
+        $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
+        $searchCriteriaBuilder->addSortOrder($sortOrder);
+        $searchCriteria = $searchCriteriaBuilder->create();
+
+        return $this->shipmentRepository->getList($searchCriteria)->getItems();
     }
 
     /**
@@ -138,6 +197,14 @@ class Shipment implements VariablesInterface
         }
 
         return $shipmentItems;
+    }
+
+    /**
+     * @param int $shipmentId
+     */
+    public function setShipmentId(int $shipmentId)
+    {
+        $this->shipmentId = $shipmentId;
     }
 
     /**
