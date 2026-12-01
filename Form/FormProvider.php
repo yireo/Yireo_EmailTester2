@@ -75,7 +75,7 @@ class FormProvider implements FormProviderInterface, ItemProviderInterface
                             name: 'template',
                             label: 'Email Template',
                             required: true,
-                            fieldType: 'select',
+                            fieldType: 'combobox',
                             options: $this->emailTemplateOptions
                         )
                     )
@@ -85,8 +85,8 @@ class FormProvider implements FormProviderInterface, ItemProviderInterface
                     ->addField(
                         $this->formBuilder->createField(
                             name: 'customer_id',
-                            label: 'Customer',
-                            required: true,
+                            label: 'Customer (empty: customer of the order)',
+                            required: false,
                             fieldType: 'customer_select',
                         )
                     )
@@ -96,8 +96,8 @@ class FormProvider implements FormProviderInterface, ItemProviderInterface
                     ->addField(
                         $this->formBuilder->createField(
                             name: 'product_id',
-                            label: 'Product',
-                            required: true,
+                            label: 'Product (empty: first product of the order)',
+                            required: false,
                             fieldType: 'product_select',
                         )
                     )

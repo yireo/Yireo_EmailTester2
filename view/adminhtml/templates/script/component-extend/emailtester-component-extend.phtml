@@ -56,8 +56,6 @@ $sendUrl = $block->getUrl('*/*/send');
                 'mail_to': 'Recipient',
                 'store_id': 'Store ID',
                 'template': 'Email Template',
-                'customer_id': 'Customer',
-                'product_id': 'Product',
                 'order_id': 'Order',
             };
 
@@ -78,7 +76,7 @@ $sendUrl = $block->getUrl('*/*/send');
                 return false;
             }
 
-            const optionalFields = ['shipment_id', 'invoice_id', 'creditmemo_id'];
+            const optionalFields = ['customer_id', 'product_id', 'shipment_id', 'invoice_id', 'creditmemo_id'];
             for (const key of optionalFields) {
                 if (this.item[key]) {
                     values[key] = this.item[key];
