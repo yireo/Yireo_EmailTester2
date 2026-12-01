@@ -37,11 +37,11 @@ class ShipmentEmailTest extends TestCase
     private const TEMPLATE = 'sales_email_shipment_template';
     private const TRACK_NUMBER = 'TRACK-EMAILTESTER-123';
 
-    public function testShipmentEmailRendersTrackingNumberWithoutAnExplicitShipment(): void
+    public function testShipmentEmailRendersTrackingNumberOfOlderTrackedShipmentWithoutAnExplicitShipment(): void
     {
         $order = DataFixtureStorageManager::getStorage()->get('order');
-        $this->createShipment($order, '2025-01-01 10:00:00');
-        $this->createShipment($order, '2025-01-01 11:00:00', self::TRACK_NUMBER);
+        $this->createShipment($order, '2025-01-01 10:00:00', self::TRACK_NUMBER);
+        $this->createShipment($order, '2025-01-01 11:00:00');
 
         $mailer = Bootstrap::getObjectManager()->create(Mailer::class);
         $mailer->setData([
@@ -57,7 +57,7 @@ class ShipmentEmailTest extends TestCase
     public static function explicitShipmentSelections(): array
     {
         return [
-            'first shipment of the selected order' => ['first_shipment', 'first_shipment'],
+            'untracked shipment of the selected order' => ['newest_shipment', 'newest_shipment'],
             'shipment belonging to another order' => ['other_shipment', 'tracked_shipment'],
         ];
     }
@@ -68,8 +68,8 @@ class ShipmentEmailTest extends TestCase
         $fixtures = DataFixtureStorageManager::getStorage();
         $order = $fixtures->get('order');
         $shipmentIds = [
-            'first_shipment' => $this->createShipment($order, '2025-01-01 10:00:00'),
-            'tracked_shipment' => $this->createShipment($order, '2025-01-01 11:00:00', self::TRACK_NUMBER),
+            'tracked_shipment' => $this->createShipment($order, '2025-01-01 10:00:00', self::TRACK_NUMBER),
+            'newest_shipment' => $this->createShipment($order, '2025-01-01 11:00:00'),
             'other_shipment' => $this->createShipment($fixtures->get('other_order'), '2025-01-01 12:00:00'),
         ];
 
