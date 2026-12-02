@@ -6,6 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 02 December 2026
+### Added
+- Searchable email template field (Loki combobox); customer and product are now optional (#12)
+- Optional shipment, invoice and credit memo pickers (ACL-protected) in a new Sales Documents fieldset; also accepted by preview/send requests and the `send` CLI command (#14)
+- Security advisories for the issues fixed in 1.8.3 and 1.8.4
+
+### Changed
+- Without a customer ID, the customer name and email come from the order (also for guest orders); without a product ID, the first product of the order is used (#12)
+- Shipment emails use the newest shipment with tracking numbers; invoice and credit memo emails use the newest document. An explicit document ID is only used when it belongs to the selected order (#14)
+- Faster loading: email template list is cached, only the newest sales document is queried, loaded templates are reused
+- Requires `loki/magento2-admin-components` ^1.1
+
+### Fixed
+- EmailTester admin form stayed empty with Loki_AdminComponents 0.9+ (missing ACL resource)
+- EmailTester JS methods were added to every Alpine component on the admin page, breaking their `addError()`
+- Theme-specific email templates rendered with the store theme instead of the selected theme
+- Payment failed email could not be rendered without a customer
+- `customerFirstName` and `customerLastName` variables were always empty
+- Error when the general store identity was not configured
+- Missing product was reported as a missing customer
+
 ## [1.8.4] - 24 November 2026
 ### Security
 - Password reset tokens and password hashes of customers exposed via email variables (account takeover)
@@ -459,4 +480,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Working edition with main variables 
 - Some unit tests 
 - Pending documentation
-
