@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 10 December 2026
+### Added
+- Invoice, shipment and credit memo pickers list the newest documents first (#17)
+
+### Fixed
+- Shipping sections wrapped in `{{depend order_data.is_not_virtual}}` were hidden for physical orders when no product or customer was selected (#1)
+
 ## [1.9.0] - 02 December 2026
 ### Added
 - Searchable email template field (Loki combobox); customer and product are now optional (#12)
