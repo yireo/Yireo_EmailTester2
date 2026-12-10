@@ -100,7 +100,7 @@
     ],
     "tests": {
         "unit": 93,
-        "integration": 75,
-        "functional": 3
+        "integration": 82,
+        "functional": 4
     }
 }
