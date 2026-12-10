@@ -289,7 +289,7 @@ class Mailer extends DataObject
      */
     private function processMailerErrors()
     {
-        if ($this->scopeConfig->getValue('system/smtp/disable')) {
+        if ($this->scopeConfig->getValue('system/smtp/disable', ScopeInterface::SCOPE_STORE)) {
             $this->addError('SMTP is disabled');
         }
 

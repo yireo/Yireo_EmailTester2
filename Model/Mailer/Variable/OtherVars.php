@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Store\Model\ScopeInterface;
 use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
 
 class OtherVars implements VariablesInterface
@@ -47,7 +48,7 @@ class OtherVars implements VariablesInterface
         ];
 
         foreach ($this->getScopeConfigVariables() as $name => $path) {
-            $variables[$name] = (string)$this->scopeConfig->getValue($path, 'store', $this->storeId);
+            $variables[$name] = (string)$this->scopeConfig->getValue($path, ScopeInterface::SCOPE_STORE, $this->storeId);
         }
 
         return $variables;

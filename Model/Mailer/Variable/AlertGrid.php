@@ -21,6 +21,7 @@ use Magento\ProductAlert\Block\Email\Price;
 use Magento\ProductAlert\Block\Email\Stock;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
+use Magento\Store\Model\ScopeInterface;
 use Psr\Log\LoggerInterface;
 use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
 
@@ -126,7 +127,7 @@ class AlertGrid implements VariablesInterface
         $store = $this->storeRepository->getById($this->storeId);
         $layoutFactory = $this->layoutFactory;
 
-        $themeId = $this->scopeConfig->getValue(DesignInterface::XML_PATH_THEME_ID, 'store', $store);
+        $themeId = $this->scopeConfig->getValue(DesignInterface::XML_PATH_THEME_ID, ScopeInterface::SCOPE_STORE, $store);
         if (!$themeId) {
             $themeId = $this->design->getConfigurationDesignTheme(Area::AREA_FRONTEND);
         }

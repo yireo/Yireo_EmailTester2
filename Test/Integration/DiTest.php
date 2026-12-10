@@ -7,6 +7,7 @@ use Magento\Backend\Model\Menu\Config as MenuConfig;
 use Magento\Framework\Acl\AclResource\ProviderInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Logger\Monolog;
+use Magento\Store\Model\ScopeInterface;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -63,10 +64,10 @@ class DiTest extends TestCase
         $scopeConfig = Bootstrap::getObjectManager()->get(ScopeConfigInterface::class);
 
         foreach (['limit_product', 'limit_customer', 'limit_order'] as $path) {
-            $this->assertSame('50', (string)$scopeConfig->getValue('emailtester2/settings/' . $path));
+            $this->assertSame('50', (string)$scopeConfig->getValue('emailtester2/settings/' . $path, ScopeInterface::SCOPE_STORE));
         }
 
-        $this->assertSame('0', (string)$scopeConfig->getValue('emailtester2/settings/debug'));
+        $this->assertSame('0', (string)$scopeConfig->getValue('emailtester2/settings/debug', ScopeInterface::SCOPE_STORE));
     }
 
     public function testSalesDocumentFieldTypesAreRegistered(): void
