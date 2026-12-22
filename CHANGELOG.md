@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.1] - 22 December 2026
+### Fixed
+- Always pass store scope to scopeConfig reads
+
 ## [1.10.0] - 10 December 2026
 ### Added
 - Invoice, shipment and credit memo pickers list the newest documents first (#17)
