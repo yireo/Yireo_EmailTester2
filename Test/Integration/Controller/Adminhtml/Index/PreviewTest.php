@@ -8,13 +8,18 @@ use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Customer\Model\CustomerRegistry;
 use Magento\Customer\Model\ResourceModel\Customer as CustomerResource;
+use Magento\Email\Model\Template;
 use Magento\Framework\Message\MessageInterface;
+use Magento\Framework\View\Element\BlockFactory;
 use Magento\Payment\Helper\Data as PaymentHelper;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
 use Magento\TestFramework\ObjectManager;
 use Magento\TestFramework\TestCase\AbstractBackendController;
+use Yireo\EmailTester2\Block\Adminhtml\Preview as PreviewBlock;
+use Yireo\EmailTester2\Model\Mailer;
 use Yireo\EmailTester2\Model\Mailer\Variable\Customer as CustomerVariable;
+use Yireo\EmailTester2\Test\Integration\Stub\CountingTransportBuilder;
 use Yireo\EmailTester2\Test\Integration\Stub\FailingPaymentHelper;
 use Yireo\EmailTester2\Test\Integration\Stub\StrayPagePaymentHelper;
 
@@ -48,6 +53,55 @@ class PreviewTest extends AbstractBackendController
 
         $this->assertStringContainsString('class="meta-info"', $body);
         $this->assertStringContainsString('100000001', $body);
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testPreviewRendersBodyAndSubjectOnlyOnce()
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $originalMailer = $objectManager->get(Mailer::class);
+        $builder = $objectManager->create(CountingTransportBuilder::class);
+        $mailer = $objectManager->create(Mailer::class, ['transportBuilder' => $builder]);
+        $objectManager->addSharedInstance($mailer, Mailer::class);
+
+        try {
+            $body = $this->dispatchPreview('sales_email_order_template');
+
+            $this->assertStringContainsString('100000001', $body);
+            $this->assertStringContainsString('order confirmation', $body);
+            $this->assertSame(1, $builder->renderCount);
+        } finally {
+            $objectManager->addSharedInstance($originalMailer, Mailer::class);
+        }
+    }
+
+    /**
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Magento/Sales/_files/invoice.php
+     */
+    public function testConsecutivePreviewsUseTheirOwnHtmlOrPlainTextAndSubject()
+    {
+        $htmlTemplateId = $this->createTemplate(Template::TYPE_HTML, '<p>HTML body</p>', '<b>HTML & subject</b>');
+        $textTemplateId = $this->createTemplate(Template::TYPE_TEXT, "Plain body\nSecond line = café", 'Plain subject');
+        $objectManager = Bootstrap::getObjectManager();
+        $blockFactory = $objectManager->get(BlockFactory::class);
+        $mailer = $objectManager->create(Mailer::class);
+
+        $this->setPreviewParams($htmlTemplateId);
+        $html = $blockFactory->createBlock(PreviewBlock::class, ['mailer' => $mailer])->getText();
+        $this->assertStringContainsString('<p>HTML body</p>', $html);
+        $this->assertStringContainsString('Subject: &lt;b&gt;HTML &amp; subject&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>HTML & subject</b>', $html);
+
+        $this->setPreviewParams($textTemplateId);
+        $text = $blockFactory->createBlock(PreviewBlock::class, ['mailer' => $mailer])->getText();
+        $this->assertStringContainsString("Plain body\nSecond line = café", $text);
+        $this->assertStringContainsString('Subject: Plain subject', $text);
+        $this->assertStringNotContainsString('HTML body', $text);
+        $this->assertStringNotContainsString('HTML &amp; subject', $text);
     }
 
     /**
@@ -238,6 +292,21 @@ class PreviewTest extends AbstractBackendController
             $this->containsEqual('You have not added the required customers, products or orders yet'),
             MessageInterface::TYPE_WARNING
         );
+    }
+
+    private function createTemplate(int $type, string $body, string $subject): string
+    {
+        $template = Bootstrap::getObjectManager()->create(Template::class);
+        $template->setData([
+            'template_code' => 'EmailTester2 preview template ' . $type,
+            'template_text' => $body,
+            'template_subject' => $subject,
+            'template_type' => $type,
+            'orig_template_code' => 'sales_email_order_template',
+        ]);
+        $template->save();
+
+        return (string)$template->getId();
     }
 
     private function dispatchPreview(string $templateId, array $overrides = []): string

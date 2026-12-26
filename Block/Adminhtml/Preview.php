@@ -48,8 +48,9 @@ class Preview extends Text
     private function setMailerOutput(array $data)
     {
         $this->mailer->setData($data);
-        $text = $this->mailer->getHtml();
-        $text .= '<div class="meta-info">Subject: ' . $this->escapeHtml($this->mailer->getSubject()) . '</div>';
+        $preview = $this->mailer->getPreview();
+        $text = $preview['body'];
+        $text .= '<div class="meta-info">Subject: ' . $this->escapeHtml($preview['subject']) . '</div>';
 
         $this->setText($text);
     }

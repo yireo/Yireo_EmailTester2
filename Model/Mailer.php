@@ -12,7 +12,7 @@ namespace Yireo\EmailTester2\Model;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\State;
 use Magento\Framework\Exception\NoSuchEntityException;
-use Magento\Framework\Mail\Message;
+use Magento\Framework\Mail\MessageInterface;
 use Magento\Framework\Mail\MimePart;
 use Magento\Framework\Mail\Template\FactoryInterface as TemplateFactoryInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
@@ -188,12 +188,8 @@ class Mailer extends DataObject
     public function getSubject(): string
     {
         $transport = $this->transportBuilder->getTransport();
-        $subject = (string)$transport->getMessage()->getSubject();
-        if ($subject) {
-            return $subject;
-        }
 
-        return 'No subject';
+        return $this->getMessageSubject($transport->getMessage());
     }
 
     /**
@@ -207,6 +203,20 @@ class Mailer extends DataObject
         $this->prepare();
 
         return $this->getRawContentFromTransportBuilder();
+    }
+
+    /**
+     * @return array{body: string, subject: string}
+     */
+    public function getPreview(): array
+    {
+        $this->prepare();
+        $message = $this->transportBuilder->getTransport()->getMessage();
+
+        return [
+            'body' => $this->getRawContentFromMessage($message),
+            'subject' => $this->getMessageSubject($message),
+        ];
     }
 
     /**
@@ -244,9 +254,17 @@ class Mailer extends DataObject
      */
     protected function getRawContentFromTransportBuilder(): string
     {
-        /** @var Message $message */
+        return $this->getRawContentFromMessage($this->transportBuilder->getMessage());
+    }
+
+    private function getMessageSubject(MessageInterface $message): string
+    {
+        return (string)$message->getSubject() ?: 'No subject';
+    }
+
+    private function getRawContentFromMessage(MessageInterface $message): string
+    {
         /** @var string|TextPart|object $body */
-        $message = $this->transportBuilder->getMessage();
         $body = $message->getBody();
 
         if (is_string($body)) {
