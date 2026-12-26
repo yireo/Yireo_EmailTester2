@@ -10,6 +10,7 @@ use Magento\Checkout\Test\Fixture\SetDeliveryMethod;
 use Magento\Checkout\Test\Fixture\SetGuestEmail;
 use Magento\Checkout\Test\Fixture\SetPaymentMethod;
 use Magento\Checkout\Test\Fixture\SetShippingAddress;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Quote\Test\Fixture\AddProductToCart;
 use Magento\Quote\Test\Fixture\GuestCart;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
@@ -24,13 +25,14 @@ use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yireo\EmailTester2\Model\Mailer;
+use Yireo\EmailTester2\Model\Mailer\Variable\Shipment;
 use Yireo\EmailTester2\Model\Mailer\VariableBuilder;
 
 #[AppArea('frontend')]
 #[DbIsolation(true)]
 #[DataFixture(Product::class, as: 'product')]
 #[DataFixture(GuestCart::class, as: 'cart')]
-#[DataFixture(AddProductToCart::class, ['cart_id' => '$cart.id$', 'product_id' => '$product.id$', 'qty' => 2])]
+#[DataFixture(AddProductToCart::class, ['cart_id' => '$cart.id$', 'product_id' => '$product.id$', 'qty' => 4])]
 #[DataFixture(SetBillingAddress::class, ['cart_id' => '$cart.id$'])]
 #[DataFixture(SetShippingAddress::class, ['cart_id' => '$cart.id$'])]
 #[DataFixture(SetGuestEmail::class, ['cart_id' => '$cart.id$'])]
@@ -67,6 +69,41 @@ class ShipmentEmailTest extends TestCase
         $this->assertStringContainsString(self::TRACK_NUMBER, $mailer->getHtml());
     }
 
+    public function testSelectsNewestTrackedShipmentWithoutLoadingTrackRows(): void
+    {
+        $fixtures = DataFixtureStorageManager::getStorage();
+        $order = $fixtures->get('order');
+        $this->createShipment($order, '2025-01-01 10:00:00', 'TRACK-1', 'TRACK-2');
+        $expectedId = $this->createShipment($order, '2025-01-01 10:00:00', 'TRACK-3');
+        $this->createShipment($order, '2025-01-01 09:00:00', 'OLDER-TRACK');
+        $this->createShipment($order, '2025-01-01 11:00:00');
+        $this->createShipment($fixtures->get('other_order'), '2025-01-01 12:00:00', 'TRACK-4');
+
+        $objectManager = Bootstrap::getObjectManager();
+        $target = $objectManager->create(Shipment::class);
+        $target->setOrder($order);
+        $resource = $objectManager->get(ResourceConnection::class);
+        $profiler = $resource->getConnection('sales')->getProfiler();
+        $profiler->clear();
+        $profiler->setEnabled(true);
+        try {
+            $variables = $target->getVariables();
+            $queries = $profiler->getQueryProfiles();
+        } finally {
+            $profiler->setEnabled(false);
+            $profiler->clear();
+        }
+
+        $this->assertSame($expectedId, (int)$variables['shipment_id']);
+        $trackTable = $resource->getTableName('sales_shipment_track', 'sales');
+        $trackQueries = array_filter(
+            $queries,
+            static fn ($query) => str_contains($query->getQuery(), '`' . $trackTable . '`')
+        );
+        $this->assertCount(1, $trackQueries);
+        $this->assertMatchesRegularExpression('/\bLIMIT 1\b/i', reset($trackQueries)->getQuery());
+    }
+
     public static function explicitShipmentSelections(): array
     {
         return [
@@ -100,14 +137,14 @@ class ShipmentEmailTest extends TestCase
         $this->assertSame($shipmentIds[$expected], (int)$variables['shipment_id']);
     }
 
-    private function createShipment(Order $order, string $createdAt, ?string $trackingNumber = null): int
+    private function createShipment(Order $order, string $createdAt, string ...$trackingNumbers): int
     {
         $objectManager = Bootstrap::getObjectManager();
         $orderItem = $order->getAllVisibleItems()[0];
         $shipment = $objectManager->get(ShipmentFactory::class)->create($order, [$orderItem->getItemId() => 1]);
         $shipment->setCreatedAt($createdAt);
 
-        if ($trackingNumber !== null) {
+        foreach ($trackingNumbers as $trackingNumber) {
             $track = $objectManager->get(TrackFactory::class)->create();
             $track->setCarrierCode('custom')->setTitle('Test Carrier')->setTrackNumber($trackingNumber);
             $shipment->addTrack($track);

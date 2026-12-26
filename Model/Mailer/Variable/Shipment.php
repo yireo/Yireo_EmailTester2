@@ -19,7 +19,7 @@ use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\Data\ShipmentInterface;
 use Magento\Sales\Api\Data\ShipmentItemInterfaceFactory;
 use Magento\Sales\Api\ShipmentRepositoryInterface;
-use Magento\Sales\Api\ShipmentTrackRepositoryInterface;
+use Magento\Sales\Model\ResourceModel\Order\Shipment as ShipmentResource;
 use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
 
 class Shipment implements VariablesInterface
@@ -38,11 +38,6 @@ class Shipment implements VariablesInterface
      * @var ShipmentRepositoryInterface
      */
     private $shipmentRepository;
-
-    /**
-     * @var ShipmentTrackRepositoryInterface
-     */
-    private $shipmentTrackRepository;
 
     /**
      * @var SearchCriteriaBuilderFactory
@@ -66,7 +61,7 @@ class Shipment implements VariablesInterface
 
     /**
      * @param ShipmentRepositoryInterface $shipmentRepository
-     * @param ShipmentTrackRepositoryInterface $shipmentTrackRepository
+     * @param ShipmentResource $shipmentResource
      * @param ShipmentItemInterfaceFactory $shipmentItemFactory
      * @param SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
      * @param SortOrderBuilder $sortOrderBuilder
@@ -74,14 +69,13 @@ class Shipment implements VariablesInterface
      */
     public function __construct(
         ShipmentRepositoryInterface $shipmentRepository,
-        ShipmentTrackRepositoryInterface $shipmentTrackRepository,
+        private readonly ShipmentResource $shipmentResource,
         ShipmentItemInterfaceFactory $shipmentItemFactory,
         SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory,
         SortOrderBuilder $sortOrderBuilder,
         PhraseFactory $phraseFactory
     ) {
         $this->shipmentRepository = $shipmentRepository;
-        $this->shipmentTrackRepository = $shipmentTrackRepository;
         $this->shipmentItemFactory = $shipmentItemFactory;
         $this->searchCriteriaBuilderFactory = $searchCriteriaBuilderFactory;
         $this->sortOrderBuilder = $sortOrderBuilder;
@@ -150,37 +144,40 @@ class Shipment implements VariablesInterface
     }
 
     /**
+     * Find the newest shipment with at least one track belonging to this order.
+     *
      * @return ShipmentInterface|null
      */
     private function getNewestTrackedShipment(): ?ShipmentInterface
     {
-        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
-        $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-        $tracks = $this->shipmentTrackRepository->getList($searchCriteriaBuilder->create())->getItems();
+        $connection = $this->shipmentResource->getConnection();
+        $tracks = $connection->select()
+            ->from(['track' => $this->shipmentResource->getTable('sales_shipment_track')], 'parent_id')
+            ->where('track.parent_id = shipment.entity_id')
+            ->where('track.order_id = shipment.order_id');
+        $select = $connection->select()
+            ->from(['shipment' => $this->shipmentResource->getMainTable()], 'entity_id')
+            ->where('shipment.order_id = ?', $this->order->getEntityId())
+            ->where('EXISTS (' . $tracks . ')')
+            ->order(['shipment.created_at DESC', 'shipment.entity_id DESC'])
+            ->limit(1);
+        $shipmentId = $connection->fetchOne($select);
 
-        $shipmentIds = [];
-        foreach ($tracks as $track) {
-            $shipmentIds[] = (int)$track->getParentId();
-        }
-
-        $shipmentIds = array_values(array_unique(array_filter($shipmentIds)));
-        if (empty($shipmentIds)) {
-            return null;
-        }
-
-        return $this->getNewestShipment($shipmentIds);
+        return $shipmentId === false ? null : $this->getNewestShipment((int)$shipmentId);
     }
 
     /**
-     * @param int[] $shipmentIds
+     * Load the newest shipment for the order, optionally restricted to the tracked match.
+     *
+     * @param int|null $shipmentId
      * @return ShipmentInterface|null
      */
-    private function getNewestShipment(array $shipmentIds = []): ?ShipmentInterface
+    private function getNewestShipment(?int $shipmentId = null): ?ShipmentInterface
     {
         $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
         $searchCriteriaBuilder->addFilter('order_id', $this->order->getEntityId());
-        if (!empty($shipmentIds)) {
-            $searchCriteriaBuilder->addFilter('entity_id', $shipmentIds, 'in');
+        if ($shipmentId !== null) {
+            $searchCriteriaBuilder->addFilter('entity_id', $shipmentId);
         }
 
         foreach (['created_at', 'entity_id'] as $field) {
