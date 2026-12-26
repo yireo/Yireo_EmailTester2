@@ -3,58 +3,38 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\ViewModel;
 
-use Magento\Catalog\Api\ProductRepositoryInterface;
-use Magento\Customer\Api\CustomerRepositoryInterface;
-use Magento\Framework\Api\SearchCriteriaBuilderFactory;
-use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
-use Magento\Sales\Api\OrderRepositoryInterface;
 
 class Form implements ArgumentInterface
 {
     public function __construct(
-        private readonly OrderRepositoryInterface $orderRepository,
-        private readonly ProductRepositoryInterface $productRepository,
-        private readonly CustomerRepositoryInterface $customerRepository,
-        private readonly SearchCriteriaBuilderFactory $searchCriteriaBuilderFactory
+        private readonly ResourceConnection $resourceConnection
     ) {
     }
 
-    /**
-     * @return bool
-     * @throws LocalizedException
-     */
     public function hasCustomers(): bool
     {
-        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
-        $searchCriteriaBuilder->setPageSize(1);
-        $searchResult = $this->customerRepository->getList($searchCriteriaBuilder->create());
-        $items = $searchResult->getItems();
-        return (bool)count($items);
+        return $this->hasEntity('customer_entity', ResourceConnection::DEFAULT_CONNECTION);
     }
 
-    /**
-     * @return bool
-     */
     public function hasProducts(): bool
     {
-        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
-        $searchCriteriaBuilder->setPageSize(1);
-        $searchCriteria = $searchCriteriaBuilder->create();
-        $searchResult = $this->productRepository->getList($searchCriteria);
-        $items = $searchResult->getItems();
-        return (bool)count($items);
+        return $this->hasEntity('catalog_product_entity', 'catalog');
     }
 
-    /**
-     * @return bool
-     */
     public function hasOrders(): bool
     {
-        $searchCriteriaBuilder = $this->searchCriteriaBuilderFactory->create();
-        $searchCriteriaBuilder->setPageSize(1);
-        $searchResult = $this->orderRepository->getList($searchCriteriaBuilder->create());
-        $items = $searchResult->getItems();
-        return (bool)count($items);
+        return $this->hasEntity('sales_order', 'sales');
+    }
+
+    private function hasEntity(string $table, string $resourceName): bool
+    {
+        $connection = $this->resourceConnection->getConnection($resourceName);
+        $select = $connection->select()
+            ->from($this->resourceConnection->getTableName($table, $resourceName), 'entity_id')
+            ->limit(1);
+
+        return $connection->fetchOne($select) !== false;
     }
 }
