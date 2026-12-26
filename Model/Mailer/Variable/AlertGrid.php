@@ -11,12 +11,14 @@ namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
 use Exception;
 use Throwable;
-use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\State;
+use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\View\DesignInterface;
 use Magento\Framework\View\LayoutFactory;
+use Magento\ProductAlert\Block\Email\AbstractEmail;
 use Magento\ProductAlert\Block\Email\Price;
 use Magento\ProductAlert\Block\Email\Stock;
 use Magento\Sales\Api\Data\OrderInterface;
@@ -73,18 +75,13 @@ class AlertGrid implements VariablesInterface
     private $design;
 
     /**
-     * @var ProductRepositoryInterface
-     */
-    private $productRepository;
-
-    /**
      * AlertGrid constructor.
      * @param State $appState
      * @param StoreRepositoryInterface $storeRepository
      * @param LayoutFactory $layoutFactory
      * @param ScopeConfigInterface $scopeConfig
      * @param DesignInterface $design
-     * @param ProductRepositoryInterface $productRepository
+     * @param CollectionFactory $productCollectionFactory
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -93,7 +90,7 @@ class AlertGrid implements VariablesInterface
         LayoutFactory $layoutFactory,
         ScopeConfigInterface $scopeConfig,
         DesignInterface $design,
-        ProductRepositoryInterface $productRepository,
+        private readonly CollectionFactory $productCollectionFactory,
         private readonly LoggerInterface $logger
     ) {
         $this->appState = $appState;
@@ -101,7 +98,6 @@ class AlertGrid implements VariablesInterface
         $this->layoutFactory = $layoutFactory;
         $this->scopeConfig = $scopeConfig;
         $this->design = $design;
-        $this->productRepository = $productRepository;
     }
 
     /**
@@ -137,20 +133,11 @@ class AlertGrid implements VariablesInterface
         $alertGrid = $this->appState->emulateAreaCode(
             Area::AREA_FRONTEND,
             function () use ($layoutFactory) {
-                /** @var Price $block */
+                /** @var AbstractEmail $block */
                 $layout = $layoutFactory->create();
                 $block = $layout->createBlock($this->getBlockClass());
 
-                if ($this->order) {
-                    foreach ($this->order->getItems() as $item) {
-                        $product = $this->productRepository->getById($item->getProductId());
-                        if (!$product->getShortDescription()) {
-                            $product->setShortDescription('');
-                        }
-
-                        $block->addProduct($product);
-                    }
-                }
+                $this->addOrderProducts($block);
 
                 try {
                     return $block->toHtml();
@@ -162,6 +149,40 @@ class AlertGrid implements VariablesInterface
         );
 
         return (string)$alertGrid;
+    }
+
+    /**
+     * Add the order items in their original order, including repeated products.
+     */
+    private function addOrderProducts(AbstractEmail $block): void
+    {
+        $items = $this->order ? $this->order->getItems() : [];
+        if (!$items) {
+            return;
+        }
+
+        $productIds = [];
+        foreach ($items as $item) {
+            $productIds[] = (int)$item->getProductId();
+        }
+
+        // Use the current store's attributes, as with a repository lookup without a store ID.
+        $products = $this->productCollectionFactory->create()
+            ->addIdFilter(array_unique($productIds))
+            ->addAttributeToSelect('*')
+            ->getItems();
+        foreach ($productIds as $productId) {
+            $product = $products[$productId] ?? null;
+            if ($product === null) {
+                throw new NoSuchEntityException(
+                    __("The product that was requested doesn't exist. Verify the product and try again.")
+                );
+            }
+            if (!$product->getShortDescription()) {
+                $product->setShortDescription('');
+            }
+            $block->addProduct($product);
+        }
     }
 
     /**

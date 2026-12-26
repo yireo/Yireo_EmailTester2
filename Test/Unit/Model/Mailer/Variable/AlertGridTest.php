@@ -14,7 +14,7 @@ namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
-use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\State;
 use Magento\Framework\View\DesignInterface;
@@ -41,7 +41,7 @@ class AlertGridTest extends TestCase
             $this->createMock(LayoutFactory::class),
             $this->createMock(ScopeConfigInterface::class),
             $this->createMock(DesignInterface::class),
-            $this->createMock(ProductRepositoryInterface::class),
+            $this->createMock(CollectionFactory::class),
             $this->createMock(LoggerInterface::class)
         );
     }
