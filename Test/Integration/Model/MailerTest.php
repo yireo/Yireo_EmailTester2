@@ -3,13 +3,16 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Integration\Model;
 
+use Magento\Email\Model\ResourceModel\Template as TemplateResource;
 use Magento\Email\Model\Template;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Mail\Template\FactoryInterface;
 use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yireo\EmailTester2\Model\Backend\Source\Email;
 use Yireo\EmailTester2\Model\Mailer;
 
 /**
@@ -80,6 +83,59 @@ class MailerTest extends TestCase
         $this->expectException(LocalizedException::class);
         $this->expectExceptionMessage('Email template "999999" does not exist');
         $mailer->getHtml();
+    }
+
+    public static function invalidTemplateIdentifiers(): array
+    {
+        return [
+            'blank' => [''],
+            'unknown theme' => ['customer_create_account_email_template/Vendor_EmailTest/unknown'],
+            'inherited override' => ['customer_create_account_email_confirmation_template/Vendor_EmailTest/custom_theme'],
+            'extra theme segment' => ['customer_create_account_email_template/Vendor_EmailTest/custom_theme/extra'],
+            'wrong case' => ['customer_create_account_email_template/vendor_emailtest/custom_theme'],
+        ];
+    }
+
+    /**
+     * @magentoComponentsDir Magento/Email/Model/_files/design
+     * @magentoAppIsolation enabled
+     */
+    #[DataProvider('invalidTemplateIdentifiers')]
+    public function testInvalidTemplateIdentifierIsRejected(string $identifier): void
+    {
+        Bootstrap::getObjectManager()->get('Magento\Theme\Model\Theme\Registration')->register();
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', $identifier);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage(sprintf('Email template "%s" does not exist', $identifier));
+        $mailer->getHtml();
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testPreviewDoesNotEnumerateTemplateOptions(): void
+    {
+        $optionSource = $this->createMock(Email::class);
+        $optionSource->expects($this->never())->method('toOptionArray');
+        $mailer = $this->createMailer('', arguments: ['emailTemplateOptions' => $optionSource]);
+
+        $this->assertNotEmpty($mailer->getHtml());
+    }
+
+    /**
+     * @magentoDataFixture Magento/Sales/_files/order.php
+     */
+    public function testConfiguredTemplateMetadataIsResolvedOnce(): void
+    {
+        $factory = Bootstrap::getObjectManager()->get(FactoryInterface::class);
+        $metadataFactory = $this->createMock(FactoryInterface::class);
+        $metadataFactory->expects($this->once())->method('get')->with('sales_email_order_template')
+            ->willReturnCallback($factory->get(...));
+        $mailer = $this->createMailer('', arguments: ['templateFactory' => $metadataFactory]);
+
+        $this->assertNotEmpty($mailer->getHtml());
     }
 
     /**
@@ -175,10 +231,35 @@ class MailerTest extends TestCase
         ]);
         $template->save();
 
-        $mailer = $this->createMailer('');
+        $resource = Bootstrap::getObjectManager()->get(TemplateResource::class);
+        $metadataResource = $this->createMock(TemplateResource::class);
+        $metadataResource->expects($this->once())->method('load')
+            ->willReturnCallback($resource->load(...));
+        $mailer = $this->createMailer('', arguments: ['templateResourceModel' => $metadataResource]);
         $mailer->setData('template', (string)$template->getId());
 
         $this->assertStringContainsString('<p>Custom order 100000001</p>', $mailer->getHtml());
+    }
+
+    /**
+     * @magentoDbIsolation enabled
+     */
+    public function testDatabaseTemplateIdWithLeadingZeroIsRejected(): void
+    {
+        $template = Bootstrap::getObjectManager()->create(Template::class);
+        $template->setData([
+            'template_code' => 'EmailTester2 numeric identifier test',
+            'template_text' => 'Hello',
+            'template_type' => Template::TYPE_HTML,
+        ]);
+        $template->save();
+        $identifier = '0' . $template->getId();
+        $mailer = $this->createMailer('');
+        $mailer->setData('template', $identifier);
+
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage(sprintf('Email template "%s" does not exist', $identifier));
+        $mailer->getHtml();
     }
 
     public static function alertTemplateDataProvider(): array
@@ -250,12 +331,18 @@ class MailerTest extends TestCase
         $this->assertNotEmpty($mailer->getHtml());
     }
 
-    private function createMailer(string $sender, ?RecordingTransportBuilder $transportBuilder = null): Mailer
+    private function createMailer(
+        string $sender,
+        ?RecordingTransportBuilder $transportBuilder = null,
+        array $arguments = []
+    ): Mailer
     {
         $objectManager = Bootstrap::getObjectManager();
         $order = $objectManager->get(OrderInterfaceFactory::class)->create()->loadByIncrementId('100000001');
 
-        $arguments = $transportBuilder ? ['transportBuilder' => $transportBuilder] : [];
+        if ($transportBuilder) {
+            $arguments['transportBuilder'] = $transportBuilder;
+        }
         $mailer = $objectManager->create(Mailer::class, $arguments);
         $mailer->setData([
             'template' => 'sales_email_order_template',

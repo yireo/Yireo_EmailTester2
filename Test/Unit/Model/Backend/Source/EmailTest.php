@@ -31,6 +31,11 @@ class EmailTest extends TestCase
         $this->assertSame([
             ['value' => '', 'label' => ''],
             ['value' => 'sales_email_order_template', 'label' => 'New Order', 'group' => 'Magento_Sales'],
+            [
+                'value' => 'sales_email_order_template/Vendor/theme',
+                'label' => 'New Order (Vendor/theme)',
+                'group' => 'Magento_Sales',
+            ],
         ], $options);
     }
 
@@ -42,11 +47,17 @@ class EmailTest extends TestCase
             new DataObject(['template_id' => 3, 'template_code' => '', 'orig_template_code' => 'Apple']),
         ])->toOptionArray());
 
-        $this->assertSame(['value' => '', 'label' => ''], $options[0]);
-        $this->assertSame(['value' => 3, 'label' => 'Apple'], $options[1]);
-        $this->assertSame(['value' => 2, 'label' => 'Zebra'], $options[2]);
-        $this->assertSame('[Magento_Sales] New Order', $options[3]['label']);
-        $this->assertCount(4, $options);
+        $this->assertSame([
+            ['value' => '', 'label' => ''],
+            ['value' => 3, 'label' => 'Apple'],
+            ['value' => 2, 'label' => 'Zebra'],
+            ['value' => 'sales_email_order_template', 'label' => '[Magento_Sales] New Order', 'group' => 'Magento_Sales'],
+            [
+                'value' => 'sales_email_order_template/Vendor/theme',
+                'label' => '[Magento_Sales] New Order (Vendor/theme)',
+                'group' => 'Magento_Sales',
+            ],
+        ], $options);
     }
 
     #[DataProvider('optionSourceDataProvider')]
@@ -82,6 +93,11 @@ class EmailTest extends TestCase
         return [
             ['value' => 'sales_email_order_template', 'label' => 'New Order', 'group' => 'Magento_Sales'],
             ['value' => '', 'label' => 'Without value', 'group' => 'Magento_Sales'],
+            [
+                'value' => 'sales_email_order_template/Vendor/theme',
+                'label' => 'New Order (Vendor/theme)',
+                'group' => 'Magento_Sales',
+            ],
         ];
     }
 }

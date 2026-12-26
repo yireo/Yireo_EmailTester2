@@ -15,8 +15,10 @@ class ListCommandTest extends TestCase
     {
         $emailOptions = $this->createStub(Email::class);
         $emailOptions->method('toOptionArray')->willReturn([
-            ['value' => 'sales_email_order_template', 'label' => 'New Order'],
+            ['value' => '', 'label' => ''],
             ['value' => '5', 'label' => 'Custom template'],
+            ['value' => 'sales_email_order_template', 'label' => '[Magento_Sales] New Order'],
+            ['value' => 'sales_email_order_template/Vendor/theme', 'label' => '[Magento_Sales] New Order (Vendor/theme)'],
         ]);
 
         $command = new ListCommand($emailOptions);
@@ -27,7 +29,12 @@ class ListCommandTest extends TestCase
 
         $display = $commandTester->getDisplay();
         $this->assertMatchesRegularExpression('/Value\s+\|\s+Label/', $display);
-        $this->assertMatchesRegularExpression('/sales_email_order_template\s+\|\s+New Order/', $display);
-        $this->assertMatchesRegularExpression('/5\s+\|\s+Custom template/', $display);
+        $this->assertMatchesRegularExpression(
+            '~\| +\| +\|\R'
+            . '\| 5 +\| Custom template +\|\R'
+            . '\| sales_email_order_template +\| \[Magento_Sales\] New Order +\|\R'
+            . '\| sales_email_order_template/Vendor/theme +\| \[Magento_Sales\] New Order \(Vendor/theme\) +\|~',
+            $display
+        );
     }
 }

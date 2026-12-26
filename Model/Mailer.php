@@ -16,9 +16,12 @@ use Magento\Framework\Mail\Message;
 use Magento\Framework\Mail\MimePart;
 use Magento\Framework\Mail\Template\FactoryInterface as TemplateFactoryInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Component\ComponentRegistrar;
+use Magento\Framework\Component\ComponentRegistrarInterface;
 use Magento\Framework\DataObject;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Filesystem\Directory\ReadFactory;
 use Magento\Framework\Mail\Template\TransportBuilder;
 use Magento\Email\Model\BackendTemplateFactory;
 use Magento\Email\Model\ResourceModel\Template as TemplateResourceModel;
@@ -27,7 +30,7 @@ use Magento\Framework\Phrase;
 use Magento\Framework\Phrase\RendererInterface;
 use Magento\Framework\Translate\Inline\StateInterface;
 use Magento\Framework\Validator\EmailAddress as EmailAddressValidator;
-use Magento\Email\Model\Template\Config as TemplateConfig;
+use Magento\Email\Model\Template\Config\Data as TemplateConfigData;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Store\Model\ScopeInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -35,7 +38,6 @@ use Exception;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Part\TextPart;
 use Yireo\EmailTester2\Behaviour\Errorable;
-use Yireo\EmailTester2\Model\Backend\Source\Email as EmailTemplateOptions;
 use Yireo\EmailTester2\Model\Mailer\Addressee;
 use Yireo\EmailTester2\Model\Mailer\Recipient;
 
@@ -101,11 +103,6 @@ class Mailer extends DataObject
     private $templateFactory;
 
     /**
-     * @var TemplateConfig
-     */
-    private $templateConfig;
-
-    /**
      * @var BackendTemplateFactory
      */
     private $backendTemplateFactory;
@@ -137,7 +134,7 @@ class Mailer extends DataObject
      * @param ManagerInterface $eventManager
      * @param TemplateFactoryInterface $templateFactory
      * @param BackendTemplateFactory $backendTemplateFactory
-     * @param TemplateConfig $templateConfig
+     * @param TemplateConfigData $templateConfigData
      * @param RendererInterface $renderer
      * @param TemplateResourceModel $templateResourceModel
      * @param State $appState
@@ -154,14 +151,15 @@ class Mailer extends DataObject
         ManagerInterface $eventManager,
         TemplateFactoryInterface $templateFactory,
         BackendTemplateFactory $backendTemplateFactory,
-        TemplateConfig $templateConfig,
+        private readonly TemplateConfigData $templateConfigData,
         RendererInterface $renderer,
         TemplateResourceModel $templateResourceModel,
         State $appState,
         private readonly EmailAddressValidator $emailAddressValidator,
         private readonly LoggerInterface $logger,
-        private readonly EmailTemplateOptions $emailTemplateOptions,
         private readonly StoreRepositoryInterface $storeRepository,
+        private readonly ComponentRegistrarInterface $componentRegistrar,
+        private readonly ReadFactory $directoryReadFactory,
         array $data = []
     ) {
         parent::__construct($data);
@@ -174,7 +172,6 @@ class Mailer extends DataObject
         $this->inlineTranslation = $inlineTranslation;
         $this->eventManager = $eventManager;
         $this->templateFactory = $templateFactory;
-        $this->templateConfig = $templateConfig;
         $this->backendTemplateFactory = $backendTemplateFactory;
         $this->renderer = $renderer;
         $this->templateResourceModel = $templateResourceModel;
@@ -380,12 +377,13 @@ class Mailer extends DataObject
     {
         $this->setDefaultStoreId();
         $this->validateStore();
-        $this->validateTemplate();
+        $identifier = (string)$this->getData('template');
+        [$template, $area, $templateModel] = $this->resolveTemplate($identifier);
 
         $this->inlineTranslation->suspend();
         Phrase::setRenderer($this->renderer);
 
-        $this->prepareTransportBuilder();
+        $this->prepareTransportBuilder($template, $area, $identifier, $templateModel);
     }
 
     /**
@@ -401,19 +399,47 @@ class Mailer extends DataObject
     }
 
     /**
+     * @return array{TemplateInterface, string, class-string|null}
      * @throws LocalizedException
      */
-    private function validateTemplate(): void
+    private function resolveTemplate(string $identifier): array
     {
-        $template = (string)$this->getData('template');
-        foreach ($this->emailTemplateOptions->toOptionArray() as $option) {
-            $value = (string)($option['value'] ?? '');
-            if ($value !== '' && $value === $template) {
-                return;
+        if (preg_match('/\A[0-9]+\z/', $identifier)) {
+            $template = $this->backendTemplateFactory->create();
+            $this->templateResourceModel->load($template, $identifier);
+            if ((string)$template->getId() === $identifier) {
+                return [$template, Area::AREA_FRONTEND, null];
+            }
+        } else {
+            $parts = explode('/', $identifier);
+            $code = $parts[0];
+            $definition = $this->templateConfigData->get($code);
+            if ($code !== '' && $definition !== null) {
+                if (count($parts) === 1) {
+                    return [$this->templateFactory->get($code), $definition['area'], null];
+                }
+
+                if (count($parts) === 3 && $parts[1] !== '' && $parts[2] !== ''
+                    && $this->hasThemeOverride($definition, $parts[1] . '/' . $parts[2])
+                ) {
+                    return [$this->templateFactory->get($code), $definition['area'], ThemeTemplate::class];
+                }
             }
         }
 
-        throw new LocalizedException(__('Email template "%1" does not exist', $template));
+        throw new LocalizedException(__('Email template "%1" does not exist', $identifier));
+    }
+
+    /**
+     * Check the selected theme's own file without using Magento's design fallback.
+     */
+    private function hasThemeOverride(array $definition, string $theme): bool
+    {
+        $themePath = $this->componentRegistrar->getPath(ComponentRegistrar::THEME, $definition['area'] . '/' . $theme);
+
+        return $themePath !== null && $this->directoryReadFactory->create($themePath)->isExist(
+            $definition['module'] . '/email/' . $definition['file']
+        );
     }
 
     /**
@@ -428,66 +454,28 @@ class Mailer extends DataObject
      * Prepare the transport builder
      * @throws LocalizedException
      */
-    private function prepareTransportBuilder()
-    {
-        $template = $this->getTemplate();
+    private function prepareTransportBuilder(
+        TemplateInterface $template,
+        string $area,
+        string $identifier,
+        ?string $templateModel
+    ): void {
         $recipient = $this->getRecipient();
-
-        $templateIdentifier = $template->getId();
-        $templateModel = null;
-        if ($this->isThemeTemplate()) {
-            $templateIdentifier = (string)$this->getData('template');
-            $templateModel = ThemeTemplate::class;
-        }
+        $templateIdentifier = $templateModel === null ? $template->getId() : $identifier;
 
         $this->transportBuilder->setTemplateIdentifier($templateIdentifier)
             ->setTemplateModel($templateModel)
-            ->setTemplateOptions($this->getTemplateOptions())
-            ->setTemplateVars($this->getTemplateVariables())
+            ->setTemplateOptions(['area' => $area, 'store' => $this->getStoreId()])
+            ->setTemplateVars($this->getTemplateVariables($template))
             ->setFrom($this->getSender()->getAsArray())
             ->addTo($recipient->getEmail(), $recipient->getName());
     }
 
     /**
-     * Check whether the template ID refers to a template of a specific theme (like "template_id/Vendor/theme")
-     *
-     * @return bool
-     */
-    private function isThemeTemplate(): bool
-    {
-        $parts = $this->templateConfig->parseTemplateIdParts((string)$this->getData('template'));
-
-        return !empty($parts['theme']);
-    }
-
-    /**
-     * @return string
-     */
-    private function getTemplateId(): string
-    {
-        $templateId = (string)$this->getData('template');
-
-        if (preg_match('/^([^\/]+)\/(.*)$/', $templateId, $match)) {
-            $templateId = (string)$match[1];
-        }
-
-        return $templateId;
-    }
-
-    /**
-     * @return TemplateInterface
-     */
-    private function getTemplate()
-    {
-        return $this->loadTemplate($this->getTemplateId());
-    }
-
-    /**
      * @return array
      */
-    private function getTemplateVariables(): array
+    private function getTemplateVariables(TemplateInterface $template): array
     {
-        $template = $this->getTemplate();
         $variables = $this->buildVariables($template);
         $variables['subject'] = $template->getSubject();
 
@@ -501,20 +489,6 @@ class Mailer extends DataObject
         $this->dispatchEventEmailtesterVariables($variables);
 
         return $variables;
-    }
-
-    /**
-     * @return array
-     */
-    private function getTemplateOptions(): array
-    {
-        $templateId = $this->getTemplateId();
-        $area = Area::AREA_FRONTEND;
-        if (!preg_match('/^([0-9]+)$/', $templateId)) {
-            $area = $this->templateConfig->getTemplateArea($templateId);
-        }
-
-        return ['area' => $area, 'store' => $this->getStoreId()];
     }
 
     /**
@@ -583,23 +557,6 @@ class Mailer extends DataObject
     }
 
     /**
-     * @param mixed $templateId
-     *
-     * @return TemplateInterface
-     */
-    private function loadTemplate($templateId): TemplateInterface
-    {
-        if (preg_match('/^([0-9]+)$/', $templateId)) {
-            $template = $this->backendTemplateFactory->create();
-            $this->templateResourceModel->load($template, $templateId);
-            return $template;
-        }
-
-        $template = $this->templateFactory->get($templateId);
-        return $template;
-    }
-
-    /**
      * @param TemplateInterface $template
      * @param string $name
      *
@@ -664,7 +621,7 @@ class Mailer extends DataObject
             return $origTemplateCode;
         }
 
-        return $this->getTemplateId();
+        return (string)$template->getId();
     }
 
     /**

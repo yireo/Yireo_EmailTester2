@@ -5,6 +5,7 @@ namespace Yireo\EmailTester2\Test\Integration\ViewModel\Options;
 
 use Magento\Email\Model\ResourceModel\Template\Collection;
 use Magento\Email\Model\Template;
+use Magento\Framework\DB\Select;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -61,6 +62,19 @@ class EmailTemplateOptionsTest extends TestCase
         );
         $labels = array_column($options, 'label');
         $this->assertNotEmpty(array_filter($labels, fn ($label) => str_starts_with((string)$label, '[Magento_Sales] ')));
+    }
+
+    #[DataProvider('optionSourceDataProvider')]
+    public function testOnlyDatabaseOptionColumnsAreSelected(string $className): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $collection = $objectManager->create(Collection::class);
+        $objectManager->create($className, ['emailTemplateCollection' => $collection])->toOptionArray();
+
+        $this->assertSame(
+            ['template_id', 'template_code', 'orig_template_code'],
+            array_column($collection->getSelect()->getPart(Select::COLUMNS), 1)
+        );
     }
 
     private function getValues(string $className): array

@@ -41,28 +41,27 @@ class EmailTemplateOptions implements OptionSourceInterface, ArgumentInterface
         $options = [];
         $collection = $this->emailTemplateCollection;
 
-        if ($collection->count() > 0) {
-            foreach ($collection as $template) {
-                /** @var Template $template */
-                $templateCode = (string)$template->getTemplateCode();
-                if (false === strlen($templateCode) > 0) {
-                    $templateCode = (string)$template->getData('orig_template_code');
-                }
-
-                $options[$templateCode] = [];
-                $options[$templateCode]['value'] = $template->getTemplateId();
-                $options[$templateCode]['label'] = $templateCode;
+        $collection->removeAllFieldsFromSelect();
+        $collection->addFieldToSelect(['template_code', 'orig_template_code']);
+        foreach ($collection as $template) {
+            /** @var Template $template */
+            $templateCode = (string)$template->getTemplateCode();
+            if ($templateCode === '') {
+                $templateCode = (string)$template->getData('orig_template_code');
             }
-            ksort($options);
+
+            $options[$templateCode] = ['value' => $template->getTemplateId(), 'label' => $templateCode];
         }
+        ksort($options);
+        $hasDatabaseTemplates = $options !== [];
 
         $defaultOptions = $this->emailConfig->getAvailableTemplates();
-        foreach ($defaultOptions as $group => $option) {
+        foreach ($defaultOptions as $option) {
             if (empty($option['value'])) {
                 continue;
             }
 
-            if ($collection->count() > 0) {
+            if ($hasDatabaseTemplates) {
                 $option['label'] = '['.$option['group'].'] '.$option['label'];
             }
             $options[] = $option;
