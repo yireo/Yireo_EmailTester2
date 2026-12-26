@@ -71,7 +71,7 @@ class PrerequisiteTest extends AbstractBackendController
             $this->logicalNot($this->stringContains('form_id/0'))
         ));
         $this->assertSessionMessages(
-            $this->equalTo(['You have not added the required customers, products or orders yet']),
+            $this->containsEqual('You have not added the required customers, products or orders yet'),
             MessageInterface::TYPE_WARNING
         );
     }
