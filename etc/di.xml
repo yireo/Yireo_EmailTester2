@@ -67,6 +67,33 @@
         </arguments>
     </type>
 
+    <!-- Match repository getById() lookups even when the storefront flat index is enabled. -->
+    <virtualType name="Yireo\EmailTester2\Catalog\ProductFlatState" type="Magento\Catalog\Model\Indexer\Product\Flat\State">
+        <arguments>
+            <argument name="isAvailable" xsi:type="boolean">false</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Yireo\EmailTester2\Catalog\ProductCollection" type="Magento\Catalog\Model\ResourceModel\Product\Collection">
+        <arguments>
+            <argument name="catalogProductFlatState" xsi:type="object">Yireo\EmailTester2\Catalog\ProductFlatState</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="Yireo\EmailTester2\Catalog\ProductCollectionFactory" type="Magento\Catalog\Model\ResourceModel\Product\CollectionFactory">
+        <arguments>
+            <argument name="instanceName" xsi:type="string">Yireo\EmailTester2\Catalog\ProductCollection</argument>
+        </arguments>
+    </virtualType>
+    <type name="Yireo\EmailTester2\Model\Mailer\Variable\Product">
+        <arguments>
+            <argument name="productCollectionFactory" xsi:type="object">Yireo\EmailTester2\Catalog\ProductCollectionFactory</argument>
+        </arguments>
+    </type>
+    <type name="Yireo\EmailTester2\Model\Mailer\Variable\AlertGrid">
+        <arguments>
+            <argument name="productCollectionFactory" xsi:type="object">Yireo\EmailTester2\Catalog\ProductCollectionFactory</argument>
+        </arguments>
+    </type>
+
     <type name="Loki\AdminComponents\Form\Field\FieldTypeProvider">
         <arguments>
             <argument name="fieldTypes" xsi:type="array">

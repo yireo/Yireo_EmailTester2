@@ -4,11 +4,14 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Test\Integration\Model\Mailer\Variable;
 
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\Indexer\Product\Flat\State as ProductFlatState;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\ResourceModel\Product as ProductResource;
 use Magento\Catalog\Test\Fixture\Product as ProductFixture;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Indexer\IndexerRegistry;
+use Magento\Framework\Indexer\StateInterface;
 use Magento\Framework\View\LayoutFactory;
 use Magento\Framework\View\LayoutInterface;
 use Magento\ProductAlert\Block\Email\Price;
@@ -17,6 +20,7 @@ use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\Sales\Api\Data\OrderItemInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\Fixture\AppArea;
+use Magento\TestFramework\Fixture\Config;
 use Magento\TestFramework\Fixture\DataFixture;
 use Magento\TestFramework\Fixture\DataFixtureStorageManager;
 use Magento\TestFramework\Fixture\DbIsolation;
@@ -57,6 +61,7 @@ class AlertGridTest extends TestCase
 
     #[AppArea('frontend')]
     #[DbIsolation(true)]
+    #[Config('catalog/frontend/flat_catalog_product', '1', 'store', 'default')]
     #[DataFixture(ProductFixture::class, ['name' => 'Default first product'], 'first')]
     #[DataFixture(ProductFixture::class, ['name' => 'Default second product'], 'second')]
     public function testBatchesScopedProductsAndReplaysEveryItemInOrder(): void
@@ -92,6 +97,9 @@ class AlertGridTest extends TestCase
         $currentStore = $storeManager->getStore()->getId();
         $storeManager->setCurrentStore($storeId);
         $resource = $objectManager->get(ResourceConnection::class);
+        $flatIndexState = $objectManager->get(IndexerRegistry::class)->get(ProductFlatState::INDEXER_ID)->getState();
+        $previousIndexStatus = $flatIndexState->getStatus();
+        $flatIndexState->setStatus(StateInterface::STATUS_VALID);
         $profiler = $resource->getConnection()->getProfiler();
         $profiler->clear();
         $profiler->setEnabled(true);
@@ -102,6 +110,7 @@ class AlertGridTest extends TestCase
             $profiler->setEnabled(false);
             $profiler->clear();
             $storeManager->setCurrentStore($currentStore);
+            $flatIndexState->setStatus($previousIndexStatus);
         }
 
         $this->assertSame('rendered alert', $result['alertGrid']);
