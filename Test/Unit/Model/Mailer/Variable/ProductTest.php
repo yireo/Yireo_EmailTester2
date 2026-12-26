@@ -6,6 +6,8 @@ namespace Yireo\EmailTester2\Test\Unit\Model\Mailer\Variable;
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\Data\ProductSearchResultsInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\ResourceModel\Product\Collection;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
 use Magento\Framework\Exception\LocalizedException;
@@ -47,27 +49,27 @@ class ProductTest extends TestCase
         $target->getVariable();
     }
 
-    public function testGetVariableUsesFirstProductOfOrder(): void
+    public function testGetVariableLoadsOnlyTheFirstExistingParentProductForTheStore(): void
     {
         $product = $this->createProduct(12);
         $productRepository = $this->createMock(ProductRepositoryInterface::class);
-        $productRepository->expects($this->exactly(2))->method('getById')
-            ->willReturnCallback(function (int $productId, bool $editMode, ?int $storeId) use ($product) {
-                $this->assertSame(2, $storeId);
-                if ($productId === 11) {
-                    throw new NoSuchEntityException();
-                }
-
-                return $product;
-            });
+        $productRepository->expects($this->once())->method('getById')->with(12, false, 2)->willReturn($product);
         $productRepository->expects($this->never())->method('getList');
 
-        $target = $this->createTarget($productRepository);
+        $collection = $this->createMock(Collection::class);
+        $collection->expects($this->once())->method('setStoreId')->with(2);
+        $collection->expects($this->once())->method('addIdFilter')->with([11, 10, 12, 6])->willReturnSelf();
+        $collection->expects($this->once())->method('getAllIds')->willReturn(['6', '12']);
+
+        $target = $this->createTarget($productRepository, $collection);
         $target->setStoreId(2);
         $target->setOrder($this->createOrder([
             $this->createOrderItem(11),
             $this->createOrderItem(99, 5),
+            $this->createOrderItem(11),
+            $this->createOrderItem(10),
             $this->createOrderItem(12),
+            $this->createOrderItem(6),
         ]));
 
         $this->assertSame($product, $target->getVariable());
@@ -98,6 +100,21 @@ class ProductTest extends TestCase
         $this->assertSame($product, $target->getVariable());
     }
 
+    public function testGetVariableFallsBackToCatalogWhenEveryCandidateWasDeleted(): void
+    {
+        $product = $this->createProduct(1);
+        $productRepository = $this->createRepositoryWithList([$product]);
+        $productRepository->method('getById')->willThrowException(new NoSuchEntityException());
+        $collection = $this->createMock(Collection::class);
+        $collection->expects($this->once())->method('addIdFilter')->with([11, 12])->willReturnSelf();
+        $collection->expects($this->once())->method('getAllIds')->willReturn([]);
+
+        $target = $this->createTarget($productRepository, $collection);
+        $target->setOrder($this->createOrder([$this->createOrderItem(11), $this->createOrderItem(12)]));
+
+        $this->assertSame($product, $target->getVariable());
+    }
+
     public function testGetVariableFallsBackToFirstProduct(): void
     {
         $product = $this->createProduct(1);
@@ -115,7 +132,7 @@ class ProductTest extends TestCase
         $target->getVariable();
     }
 
-    private function createTarget(ProductRepositoryInterface $productRepository): Product
+    private function createTarget(ProductRepositoryInterface $productRepository, ?Collection $collection = null): Product
     {
         $searchCriteriaBuilder = $this->createStub(SearchCriteriaBuilder::class);
         $searchCriteriaBuilder->method('setPageSize')->willReturnSelf();
@@ -124,7 +141,14 @@ class ProductTest extends TestCase
         $phraseFactory = $this->createStub(PhraseFactory::class);
         $phraseFactory->method('create')->willReturnCallback(fn (array $data) => new Phrase($data['text']));
 
-        return new Product($productRepository, $searchCriteriaBuilder, $phraseFactory);
+        $collectionFactory = $this->createMock(CollectionFactory::class);
+        if ($collection !== null) {
+            $collectionFactory->expects($this->once())->method('create')->willReturn($collection);
+        } else {
+            $collectionFactory->expects($this->never())->method('create');
+        }
+
+        return new Product($productRepository, $searchCriteriaBuilder, $phraseFactory, $collectionFactory);
     }
 
     private function createRepositoryWithList(array $products): ProductRepositoryInterface

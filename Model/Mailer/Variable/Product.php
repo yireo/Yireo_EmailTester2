@@ -13,6 +13,7 @@ namespace Yireo\EmailTester2\Model\Mailer\Variable;
 
 use Magento\Catalog\Api\Data\ProductInterface;
 use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Catalog\Model\ResourceModel\Product\CollectionFactory;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -58,11 +59,13 @@ class Product implements VariableInterface
      * @param ProductRepositoryInterface $productRepository
      * @param SearchCriteriaBuilder $searchCriteriaBuilder
      * @param PhraseFactory $phraseFactory
+     * @param CollectionFactory $productCollectionFactory
      */
     public function __construct(
         ProductRepositoryInterface $productRepository,
         SearchCriteriaBuilder $searchCriteriaBuilder,
-        PhraseFactory $phraseFactory
+        PhraseFactory $phraseFactory,
+        private readonly CollectionFactory $productCollectionFactory
     ) {
         $this->productRepository = $productRepository;
         $this->searchCriteriaBuilder = $searchCriteriaBuilder;
@@ -142,18 +145,26 @@ class Product implements VariableInterface
             return false;
         }
 
+        $candidateIds = [];
         foreach ((array)$this->order->getItems() as $item) {
-            if ($item->getParentItemId()) {
-                continue;
-            }
-
-            $product = $this->getProductById((int)$item->getProductId());
-            if ($product !== false) {
-                return $product;
+            $productId = (int)$item->getProductId();
+            if (!$item->getParentItemId() && $productId !== 0) {
+                $candidateIds[$productId] = $productId;
             }
         }
 
-        return false;
+        if (count($candidateIds) > 1) {
+            // Check existence in bulk, then load only the winner through the store-scoped repository.
+            $collection = $this->productCollectionFactory->create();
+            if ($this->storeId !== null) {
+                $collection->setStoreId($this->storeId);
+            }
+            $existingIds = $collection->addIdFilter(array_values($candidateIds))->getAllIds();
+            $candidateIds = array_intersect($candidateIds, $existingIds);
+        }
+
+        $productId = reset($candidateIds);
+        return $productId === false ? false : $this->getProductById($productId);
     }
 
     public function setProductId(int $productId)
