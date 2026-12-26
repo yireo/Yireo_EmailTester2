@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Yireo\EmailTester2\Test\Unit\Model\Mailer;
 
+use Magento\Customer\Model\Data\CustomerSecure;
 use Yireo\EmailTester2\Model\Mailer\VariableBuilder as Target;
 use PHPUnit\Framework\TestCase;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -133,6 +134,29 @@ class VariableBuilderTest extends TestCase
 
         $this->assertFalse($storeModel->called);
         $this->assertArrayNotHasKey('store', $variables);
+    }
+
+    public function testCustomCustomerProviderStillSuppliesItsOwnAliases(): void
+    {
+        $customerProvider = new class extends Customer {
+            public function __construct()
+            {
+            }
+
+            public function getVariable(): CustomerSecure
+            {
+                return new CustomerSecure(['email' => 'customer@example.com']);
+            }
+
+            public function getVariables(): array
+            {
+                return ['customerEmail' => 'custom-alias@example.com'];
+            }
+        };
+        $variables = $this->createTargetWithModels([Customer::class => $customerProvider])->getVariables();
+
+        $this->assertSame('customer@example.com', $variables['customer']->getEmail());
+        $this->assertSame('custom-alias@example.com', $variables['customerEmail']);
     }
 
     public function testModelWithoutEntityIsSkipped()

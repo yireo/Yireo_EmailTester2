@@ -19,9 +19,50 @@ use Magento\Framework\Reflection\DataObjectProcessor;
 use Magento\Sales\Api\Data\OrderInterface;
 use PHPUnit\Framework\TestCase;
 use Yireo\EmailTester2\Model\Mailer\Variable\Customer;
+use Yireo\EmailTester2\Model\Mailer\VariableBuilder;
+use Yireo\EmailTester2\Model\Mailer\VariableFactory;
+use Yireo\EmailTester2\Model\Mailer\VariableMethodFactory;
+use Yireo\EmailTester2\Model\Mailer\VariablesInterface;
 
 class CustomerTest extends TestCase
 {
+    public function testVariableBuilderResolvesCustomerOncePerBuild(): void
+    {
+        $customerRepository = $this->createMock(CustomerRepositoryInterface::class);
+        $customerRepository->expects($this->exactly(2))->method('getById')->willReturnCallback(
+            fn (int $id) => $this->createCustomer($id, "customer$id@example.com")
+        );
+        $variableFactory = $this->createStub(VariableFactory::class);
+        $variableFactory->method('create')->willReturnCallback(
+            fn (string $class) => $class === Customer::class
+                ? $this->createTarget($customerRepository)
+                : new class implements VariablesInterface {
+                    public function getVariables(): array
+                    {
+                        return [];
+                    }
+                }
+        );
+        $builder = new VariableBuilder($variableFactory, new VariableMethodFactory());
+
+        foreach ([7, 8] as $id) {
+            $builder->setData(['customer_id' => $id, 'template' => 'dummy']);
+            $variables = $builder->getVariables();
+
+            $this->assertSame(
+                ['customer', 'customerFirstName', 'customerLastName', 'customerName', 'customerEmail', 'template'],
+                array_keys($variables)
+            );
+            $this->assertSame($id, $variables['customer']->getId());
+            $this->assertSame('John', $variables['customerFirstName']);
+            $this->assertSame('Doe', $variables['customerLastName']);
+            $this->assertSame('Full Name', $variables['customerName']);
+            $this->assertSame("customer$id@example.com", $variables['customerEmail']);
+            $this->assertSame(Customer::DUMMY_RP_TOKEN, $variables['customer']->getData('rp_token'));
+            $this->assertNull($variables['customer']->getData('password_hash'));
+        }
+    }
+
     public function testGetVariableUsesCustomerOfOrderWithoutCustomerId(): void
     {
         $customerRepository = $this->createMock(CustomerRepositoryInterface::class);

@@ -4,13 +4,19 @@ declare(strict_types=1);
 namespace Yireo\EmailTester2\Test\Integration\Model;
 
 use Magento\Email\Model\Template;
+use Magento\Framework\DataObject;
+use Magento\Framework\Event\ConfigInterface;
+use Magento\Framework\Event\InvokerInterface;
+use Magento\Framework\Event\Manager;
+use Magento\Framework\Event\ManagerInterface;
+use Magento\Framework\Event\Observer;
 use Magento\Framework\Exception\LocalizedException;
-use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 use Magento\Sales\Api\Data\OrderInterfaceFactory;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yireo\EmailTester2\Model\Mailer;
+use Yireo\EmailTester2\Test\Integration\Stub\RecordingTransportBuilder;
 
 /**
  * @magentoAppArea adminhtml
@@ -163,22 +169,70 @@ class MailerTest extends TestCase
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Magento/Sales/_files/invoice.php
      */
-    public function testDatabaseTemplateIsRenderedWithVariablesOfOriginalTemplate()
+    public function testDatabaseTemplateRendersNestedDirectivesWithObserverVariables(): void
     {
         $template = Bootstrap::getObjectManager()->create(Template::class);
         $template->setData([
             'template_code' => 'EmailTester2 custom order template',
-            'template_text' => '<p>Custom order {{var order.increment_id}}</p>',
+            'template_text' => '{{depend formattedBillingAddress}}{{if customerEmail}}'
+                . '<p>Custom order {{var order.increment_id}}: {{var observerMessage}}</p>'
+                . '{{/if}}{{/depend}}',
             'template_subject' => 'Custom subject',
             'template_type' => Template::TYPE_HTML,
             'orig_template_code' => 'sales_email_order_template',
         ]);
         $template->save();
 
-        $mailer = $this->createMailer('');
+        $eventValues = [
+            'email_order_set_template_vars_before' => 'order',
+            'email_shipment_set_template_vars_before' => 'shipment',
+            'email_creditmemo_set_template_vars_before' => 'creditmemo',
+            'emailtester_variables' => 'emailtester',
+        ];
+        $seen = [];
+        $eventManager = $this->createEventManager(
+            array_keys($eventValues),
+            function (Observer $observer) use ($eventValues, &$seen, $template, &$mailer): void {
+                $event = $observer->getEvent();
+                $name = $event->getName();
+                $previous = $eventValues[end($seen)] ?? null;
+                $seen[] = $name;
+
+                if ($name === 'emailtester_variables') {
+                    $payload = $event->getData();
+                    $this->assertSame(['variables', 'name'], array_keys($payload));
+                    $this->assertSame($previous, $payload['variables']['observerMessage']);
+                    $payload['variables']['observerMessage'] = $eventValues[$name];
+                    return;
+                }
+
+                $this->assertSame($mailer, $event->getSender());
+                $transport = $event->getData('transportObject');
+                $this->assertInstanceOf(DataObject::class, $transport);
+                $variables = $transport->getData();
+                if ($name === 'email_order_set_template_vars_before') {
+                    $this->assertSame($transport, $event->getTransport());
+                } else {
+                    $this->assertSame($variables, $event->getTransport());
+                }
+                $this->assertSame($previous, $variables['observerMessage'] ?? null);
+                $this->assertSame('100000001', $variables['order']->getIncrementId());
+                $this->assertSame($variables['order'], $variables['order_data']);
+                $this->assertSame($variables['customer']->getEmail(), $variables['customerEmail']);
+                $this->assertNotEmpty($variables['payment_html']);
+                $this->assertArrayHasKey('product', $variables);
+                $this->assertArrayHasKey('invoice', $variables);
+                $this->assertArrayHasKey('shipment', $variables);
+                $this->assertSame((string)$template->getId(), $variables['template']);
+                $this->assertSame('Custom subject', $variables['subject']);
+                $transport->setData('observerMessage', $eventValues[$name]);
+            }
+        );
+        $mailer = $this->createMailer('', eventManager: $eventManager);
         $mailer->setData('template', (string)$template->getId());
 
-        $this->assertStringContainsString('<p>Custom order 100000001</p>', $mailer->getHtml());
+        $this->assertStringContainsString('<p>Custom order 100000001: emailtester</p>', $mailer->getHtml());
+        $this->assertSame(array_keys($eventValues), $seen);
     }
 
     public static function alertTemplateDataProvider(): array
@@ -234,9 +288,20 @@ class MailerTest extends TestCase
         $mailer->setData('template', 'customer_create_account_email_template');
         $this->assertStringNotContainsString($themeText, $mailer->getHtml());
 
-        $mailer = $this->createMailer('');
-        $mailer->setData('template', 'customer_create_account_email_template/Vendor_EmailTest/custom_theme');
+        $identifier = 'customer_create_account_email_template/Vendor_EmailTest/custom_theme';
+        $variables = null;
+        $eventManager = $this->createEventManager(
+            ['emailtester_variables'],
+            static function (Observer $observer) use (&$variables): void {
+                $variables = $observer->getEvent()->getData('variables');
+            }
+        );
+        $mailer = $this->createMailer('', eventManager: $eventManager);
+        $mailer->setData('template', $identifier);
         $this->assertStringContainsString($themeText, $mailer->getHtml());
+        $this->assertSame($identifier, $variables['template']);
+        $this->assertSame($variables['customer']->getEmail(), $variables['customerEmail']);
+        $this->assertNotEmpty($variables['formattedBillingAddress']);
     }
 
     /**
@@ -250,12 +315,33 @@ class MailerTest extends TestCase
         $this->assertNotEmpty($mailer->getHtml());
     }
 
-    private function createMailer(string $sender, ?RecordingTransportBuilder $transportBuilder = null): Mailer
+    private function createEventManager(array $eventNames, callable $observe): Manager
     {
+        $config = $this->createStub(ConfigInterface::class);
+        $config->method('getObservers')->willReturnCallback(
+            static fn (string $name) => in_array($name, $eventNames, true) ? [['name' => 'record_variables']] : []
+        );
+        $invoker = $this->createStub(InvokerInterface::class);
+        $invoker->method('dispatch')->willReturnCallback(
+            static function (array $configuration, Observer $observer) use ($observe): void {
+                $observe($observer);
+            }
+        );
+        return new Manager($invoker, $config);
+    }
+
+    private function createMailer(
+        string $sender,
+        ?RecordingTransportBuilder $transportBuilder = null,
+        ?ManagerInterface $eventManager = null
+    ): Mailer {
         $objectManager = Bootstrap::getObjectManager();
         $order = $objectManager->get(OrderInterfaceFactory::class)->create()->loadByIncrementId('100000001');
 
         $arguments = $transportBuilder ? ['transportBuilder' => $transportBuilder] : [];
+        if ($eventManager !== null) {
+            $arguments['eventManager'] = $eventManager;
+        }
         $mailer = $objectManager->create(Mailer::class, $arguments);
         $mailer->setData([
             'template' => 'sales_email_order_template',

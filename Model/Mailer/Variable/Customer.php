@@ -101,8 +101,16 @@ class Customer implements VariablesInterface
      */
     public function getVariables(): array
     {
-        $customer = $this->getVariable();
+        return $this->getVariablesForCustomer($this->getVariable());
+    }
 
+    /**
+     * Derive scalar template variables from an already resolved customer.
+     *
+     * @internal
+     */
+    public function getVariablesForCustomer(CustomerSecure $customer): array
+    {
         return [
             'customerFirstName' => $customer->getData('firstname'),
             'customerLastName' => $customer->getData('lastname'),

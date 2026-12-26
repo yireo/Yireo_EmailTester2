@@ -162,7 +162,10 @@ class VariableBuilder extends DataObject
         }
 
         if (method_exists($variableModel, 'getVariables')) {
-            $variableValues = $variableModel->getVariables();
+            // Reuse the built-in result while preserving overrides and interception of getVariables().
+            $variableValues = get_class($variableModel) === Customer::class
+                ? $variableModel->getVariablesForCustomer($variables[$variableName])
+                : $variableModel->getVariables();
             foreach ($variableValues as $variableName => $variableValue) {
                 if (!$variableValue) {
                     continue;
